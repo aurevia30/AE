@@ -97,7 +97,16 @@ export async function POST(request:Request){
 		if(error instanceof Error&&error.message==='FORBIDDEN')return NextResponse.json({error:'Forbidden'},{status:403});
 		if(error instanceof Error&&error.message==='RATE_LIMITED')return NextResponse.json({error:'Too many market analysis requests. Try again shortly.'},{status:429});
 		if(error instanceof Error&&error.message==='AI_FEATURE_DISABLED')return NextResponse.json({error:'AI market analysis is disabled by an administrator.'},{status:503});
-		if(error instanceof AiGatewayError)return NextResponse.json({error:'The market assistant is temporarily unavailable.'},{status:error.status,headers:{'Cache-Control':'private, no-store'}});
+		if(error instanceof AiGatewayError){
+			const messages:Record<AiGatewayError['code'],string>={
+				NOT_CONFIGURED:'Market analysis is not configured. Contact support.',
+				NO_FREE_MODEL:'No approved market-analysis model is available right now. Try again later.',
+				RATE_LIMITED:'Market analysis is rate-limited right now. Try again shortly.',
+				PROVIDER_UNAVAILABLE:'Market assistant providers are temporarily unavailable. Try again shortly.',
+				INVALID_RESPONSE:'Market assistant could not validate a response. Try again shortly.',
+			};
+			return NextResponse.json({error:messages[error.code]},{status:error.status,headers:{'Cache-Control':'private, no-store'}});
+		}
 		console.error('Market analysis failed.',error instanceof Error?error.name:'UnknownError');
 		return NextResponse.json({error:'Market analysis is temporarily unavailable.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 	}

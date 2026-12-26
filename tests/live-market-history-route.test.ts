@@ -11,15 +11,6 @@ vi.mock('@/lib/market-data-service',()=>({
 	getAdditionalMarketProviderKeys:mocks.getProviders,
 	getMarketHistoryWithFallback:mocks.getHistory,
 }));
-vi.mock('@/lib/market-catalogue',()=>({
-	getValidatedMarketCatalogue:vi.fn(async()=>({
-		assets:[
-			{id:'AAPL',ticker:'AAPL',name:'Apple',type:'STOCK',currency:'USD',supportedTimeframes:['1d'],provider:'Twelve Data'},
-			{id:'BTC',ticker:'BTC-USD',name:'Bitcoin USD',type:'CRYPTO',currency:'USD',supportedTimeframes:['1d'],provider:'Twelve Data'},
-		],
-	})),
-}));
-
 import {GET} from '@/app/api/live-markets/[symbol]/route';
 import {MarketDataError} from '@/lib/live-market';
 
@@ -41,6 +32,18 @@ describe('market history route',()=>{
 		expect(mocks.getHistory).toHaveBeenCalledWith(
 			expect.objectContaining({id:'AAPL'}),'1d',expect.objectContaining({twelveDataApiKey:'server-key'}),
 		);
+	});
+
+	it('returns last-known provider history with its stale marker instead of masking it as empty',async()=>{
+		mocks.getHistory.mockResolvedValue({source:'Twelve Data',candles,isStale:true,staleReason:'Provider history is delayed.'});
+
+		const response=await GET(request('AAPL','1m'),{params:Promise.resolve({symbol:'AAPL'})});
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+		expect(await response.json()).toMatchObject({
+			source:'Twelve Data',candles,isStale:true,staleReason:'Provider history is delayed.',
+		});
 	});
 
 	it('rejects generated internal history instead of returning it as market candles',async()=>{

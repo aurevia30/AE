@@ -16,8 +16,9 @@ export async function GET(){
 		const market=await Promise.all(instruments.map(async instrument=>{
 			const asset=getMarketAssetForTradingSymbol(instrument.symbol);
 			const internalPrice=Number(instrument.price);
-			const demoAsset=createDemoMarketAsset(asset,instrument);
-			const demoQuote=Number.isFinite(internalPrice)&&internalPrice>0?createDemoMarketQuote(demoAsset,internalPrice):undefined;
+			const demoAsset=asset?undefined:createDemoMarketAsset(asset,instrument);
+			const demoQuote=demoAsset&&Number.isFinite(internalPrice)&&internalPrice>0
+				?createDemoMarketQuote(demoAsset,internalPrice):undefined;
 			if(!asset)return {
 				...instrument,
 				...(demoQuote?{demoQuote}:{}),

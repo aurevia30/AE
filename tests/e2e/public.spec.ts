@@ -1,23 +1,8 @@
 import {test,expect,expectNoHorizontalOverflow,loginAs,waitForStartup} from './fixtures';
 import {concreteRoutePath,fallbackRoutes,publicRoutes,themes} from './theme-route-inventory';
+import {responsiveViewports} from './responsive-viewports';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-
-const viewports=[
-	{width:320,height:568},
-	{width:375,height:667},
-	{width:390,height:844},
-	{width:430,height:932},
-	{width:360,height:800},
-	{width:393,height:873},
-	{width:412,height:915},
-	{width:768,height:1024},
-	{width:1024,height:768},
-	{width:1366,height:768},
-	{width:1440,height:900},
-	{width:1920,height:1080},
-	{width:2560,height:1440},
-];
 
 const appOrigin=process.env.AUREVIA_E2E_APP_URL||'http://127.0.0.1:4310';
 
@@ -28,7 +13,7 @@ function fixture(name:string){
 }
 
 test.describe('public routes and responsive layout',()=>{
-	for(const viewport of viewports){
+	for(const viewport of responsiveViewports){
 		test(`public routes render without horizontal overflow at ${viewport.width}x${viewport.height}`,async({page})=>{
 			test.setTimeout(300_000);
 			await page.setViewportSize(viewport);

@@ -1,4 +1,5 @@
 import type {LiveMarketAsset,MarketCandle,MarketQuote} from '@/lib/live-market';
+import {resolveMarketSymbol} from '@/lib/market-resolver';
 import {MarketProviderHttpError,candlesFromRows,finiteNumber,requestMarketProviderJson} from './market-data-http';
 
 type AlpacaOptions={apiKey:string;apiSecret:string;feed:'iex'|'sip';fetcher?:typeof fetch};
@@ -7,14 +8,10 @@ const stockIntervals:Record<string,string>={
 	'1m':'1Min','5m':'5Min','15m':'15Min','30m':'30Min','1h':'1Hour','4h':'4Hour',
 };
 
-function isSupportedAsset(asset:LiveMarketAsset){
-	if(asset.type==='STOCK')return /^[A-Z][A-Z0-9.-]{0,14}$/.test(asset.ticker);
-	return asset.type==='CRYPTO'&&asset.currency==='USD'&&/^[A-Z0-9]{2,12}-USD$/.test(asset.ticker);
-}
-
 function alpacaSymbol(asset:LiveMarketAsset){
-	if(!isSupportedAsset(asset))throw new Error('Alpaca does not support this instrument.');
-	return asset.type==='CRYPTO'?asset.ticker.replace('-', '/'):asset.ticker;
+	const symbol=resolveMarketSymbol(asset,'alpaca');
+	if(!symbol)throw new Error('Alpaca does not support this instrument.');
+	return symbol;
 }
 
 function timestamp(value:unknown){

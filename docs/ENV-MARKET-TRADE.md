@@ -34,6 +34,29 @@ account entitlements. Configure an entitled provider for dependable stock quotes
 the dashboard reports unavailable quotes instead of presenting simulated prices as
 live data. No external feed can guarantee 100% availability.
 
+## Approved market catalogue
+
+`lib/live-market.ts` is the source of the 41 approved market assets. The
+`20261226120000_restore_41_market_assets` migration and database seed register
+corresponding enabled trading instruments with canonical symbols, settlement
+currencies, tick sizes, fees, and 1x leverage. A zero stored instrument price means
+there is no market mark; it is not used as a quote.
+
+All approved assets expose chart controls for 1m, 5m, 15m, 30m, 1H, and 4H (plus
+the existing longer ranges). Controls describe available chart requests, not
+provider entitlements. Intraday candles require an eligible provider with access
+to the symbol and interval; the public Yahoo Finance fallback supplies daily
+history only. In particular, international index coverage is limited to provider
+symbol mappings and must be confirmed against the configured plan. Quote/history
+availability is checked on demand and is not inferred from a mapping.
+
+Market search stays within the approved catalogue. Stale provider history remains
+visible with its stale status; missing data is shown as unavailable. No provider
+data, quotes, or candles are fabricated. DEMO and REAL account modes use the same
+external market data; order submission requires a fresh executable bid/ask and is
+blocked when one is unavailable. REAL execution remains Aurevia's internal
+simulated engine, not remote broker or exchange routing.
+
 ## Trade execution
 
 Trading is always handled by Aurevia's internal simulated execution engine. There is

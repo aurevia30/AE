@@ -135,6 +135,30 @@ describe('central AI gateway',()=>{
 		const result=await aiChat([{role:'user',content:'Use the approved backup'}]);
 		expect(result).toMatchObject({provider:'openrouter',model:'openai/gpt-oss-120b',content:'Free backup response.'});
 		expect(fetcher.mock.calls.some(([url])=>typeof url==='string'&&url.includes(':generateContent?key='))).toBe(true);
+		expect(fetcher.mock.calls.filter(([url])=>typeof url==='string'&&url.includes(':generateContent?key='))).toHaveLength(2);
+	});
+
+	it.each([401,403,404,429])('falls back without retrying an HTTP %i completion response',async statusCode=>{
+		vi.stubEnv('AI_PROVIDER','gemini');
+		vi.stubEnv('GEMINI_API_KEY','private-gemini-test-key');
+		vi.stubEnv('GEMINI_FREE_MODEL','gemini-2.5-flash');
+		vi.stubEnv('AI_FREE_MODEL_ALLOWLIST','gemini:gemini-2.5-flash');
+		vi.stubEnv('AI_BACKUP_PROVIDERS','openrouter');
+		vi.stubEnv('OPENROUTER_API_KEY','private-openrouter-test-key');
+		const fetcher=vi.fn().mockImplementation((url:string)=>{
+			if(url.startsWith('https://generativelanguage.googleapis.com/v1beta/models?key='))return Promise.resolve(new Response(JSON.stringify({models:[{name:'models/gemini-2.5-flash'}]}),{status:200}));
+			if(url.includes(':generateContent?key='))return Promise.resolve(new Response('{}',{status:statusCode}));
+			if(url==='https://openrouter.ai/api/v1/models')return Promise.resolve(new Response(JSON.stringify({data:[{id:'openai/gpt-oss-120b',pricing:{prompt:'0',completion:'0'}}]}),{status:200}));
+			if(url==='https://openrouter.ai/api/v1/chat/completions')return Promise.resolve(new Response(JSON.stringify({model:'openai/gpt-oss-120b',choices:[{message:{content:'Free backup response.'}}]}),{status:200}));
+			return Promise.reject(new Error(`Unexpected provider request: ${url}`));
+		});
+		vi.stubGlobal('fetch',fetcher);
+		const {aiChat}=await import('@/lib/ai-gateway');
+
+		await expect(aiChat([{role:'user',content:'Use the approved backup'}]))
+			.resolves.toMatchObject({provider:'openrouter',content:'Free backup response.'});
+		expect(fetcher.mock.calls.filter(([url])=>typeof url==='string'&&url.includes(':generateContent?key='))).toHaveLength(1);
+		expect(auditCreate).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({metadata:expect.objectContaining({errorCode:`${statusCode===429?'RATE_LIMITED':'PROVIDER_UNAVAILABLE'}_HTTP_${statusCode}`})})}));
 	});
 
 	it('selects only a catalog-present Gemini model from the explicit free allowlist',async()=>{

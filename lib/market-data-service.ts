@@ -193,6 +193,30 @@ export async function getMarketHistoryWithFallback(
 	};
 }
 
+function mergeMarketSearchResults(query:string,limit:number,providerResults:unknown[],providerSource:string|null){
+	const normalizedQuery=query.trim().toLowerCase();
+	const matchingAssets=MARKET_ASSETS
+		.filter(asset=>`${asset.id} ${asset.ticker} ${asset.name}`.toLowerCase().includes(normalizedQuery));
+	const catalogueResults=matchingAssets.map(asset=>({symbol:asset.ticker,name:asset.name,type:asset.type,currency:asset.currency}));
+	const allowedSymbols=new Set(MARKET_ASSETS.flatMap(asset=>[asset.id,asset.ticker].map(symbol=>symbol.toUpperCase().replace(/[^A-Z0-9]/g,''))));
+	const seen=new Set<string>();
+	const approvedProviderResults=providerResults.filter(result=>{
+		if(!result||typeof result!=='object'||Array.isArray(result))return false;
+		const symbol=Reflect.get(result,'symbol');
+		return typeof symbol==='string'&&allowedSymbols.has(symbol.toUpperCase().replace(/[^A-Z0-9]/g,''));
+	});
+	const results=[...catalogueResults,...approvedProviderResults].filter(result=>{
+		if(!result||typeof result!=='object'||Array.isArray(result))return false;
+		const symbol=Reflect.get(result,'symbol');
+		if(typeof symbol!=='string')return false;
+		const key=symbol.toUpperCase().replace(/[^A-Z0-9]/g,'');
+		if(!key||seen.has(key))return false;
+		seen.add(key);
+		return true;
+	}).slice(0,limit);
+	return {results,source:approvedProviderResults.length?providerSource||'Aurevia Internal':'Aurevia Internal'};
+}
+
 export async function searchMarketSymbols(query:string,limit:number,providers:MarketProviderKeys){
 	let result:{results:unknown[];source:string}|null=null;
 	try{
@@ -204,15 +228,8 @@ export async function searchMarketSymbols(query:string,limit:number,providers:Ma
 			errorType:error instanceof Error?error.name:'UnknownError',
 		});
 	}
-	if(result?.results.length)return result;
 	const normalizedQuery=query.trim().toLowerCase();
-	return {
-		results:MARKET_ASSETS
-			.filter(asset=>`${asset.id} ${asset.ticker} ${asset.name}`.toLowerCase().includes(normalizedQuery))
-			.slice(0,limit)
-			.map(asset=>({symbol:asset.ticker,name:asset.name,type:asset.type,currency:asset.currency})),
-		source:'Aurevia Internal',
-	};
+	return mergeMarketSearchResults(normalizedQuery,limit,result?.results||[],result?.source||null);
 }
 
 export async function getMarketIndicator(

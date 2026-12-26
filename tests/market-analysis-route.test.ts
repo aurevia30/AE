@@ -1,4 +1,5 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
+import {AiGatewayError} from '@/lib/ai-gateway';
 
 const mocks=vi.hoisted(()=>({
 	requireUser:vi.fn(),
@@ -93,6 +94,22 @@ describe('fresh-provider market analysis',()=>{
 		const response=await POST(request({symbols:['AAPL']}));
 
 		expect(response.status).toBe(502);
+		expect(mocks.auditCreate).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['NOT_CONFIGURED',503,'Market analysis is not configured. Contact support.'],
+		['NO_FREE_MODEL',503,'No approved market-analysis model is available right now. Try again later.'],
+		['RATE_LIMITED',429,'Market analysis is rate-limited right now. Try again shortly.'],
+		['PROVIDER_UNAVAILABLE',503,'Market assistant providers are temporarily unavailable. Try again shortly.'],
+		['INVALID_RESPONSE',502,'Market assistant could not validate a response. Try again shortly.'],
+	] as const)('returns a clear response for AI gateway failure %s',async(code,status,message)=>{
+		mocks.runAiService.mockRejectedValue(new AiGatewayError('provider diagnostic',code,status));
+
+		const response=await POST(request({symbols:['AAPL']}));
+
+		expect(response.status).toBe(status);
+		expect(await response.json()).toEqual({error:message});
 		expect(mocks.auditCreate).not.toHaveBeenCalled();
 	});
 
