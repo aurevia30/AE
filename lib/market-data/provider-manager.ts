@@ -13,6 +13,7 @@ import {aggregateChartCandles,chartIntervalSeconds,normalizeChartCandles} from '
 import {getLatestTwelveDataPrice} from '@/lib/market-data/twelve-data-stream';
 import {getAlpacaStreamHealth,getLatestAlpacaPrice} from '@/lib/market-data/alpaca-stream';
 import {getFreeMarketHistory,getFreeMarketTopOfBook,getMassiveProviderDiagnostic} from '@/lib/free-market-quotes';
+import {createIsolatedMarketHistory,createIsolatedMarketQuote,getIsolatedMarketStateFixtures,searchIsolatedMarketFixtures} from '@/lib/market-data/e2e-market-fixtures';
 
 export type MarketProviderKeys={
 	binanceApiKey?:string;
@@ -127,28 +128,6 @@ const limiters={
 
 function fingerprint(key:string){return createHash('sha256').update(key).digest('hex')}
 
-function isolatedMockQuote(asset:LiveMarketAsset):MarketQuote{
-	const timestamp=new Date().toISOString();
-	return {
-		asset,price:100,bid:100,ask:100,change:1,changePercent:1.0101,
-		changeKnown:true,marketStatus:'OPEN',previousClose:99,open:99,volume:1000,
-		dayLow:98,dayHigh:101,fiftyTwoWeekLow:null,fiftyTwoWeekHigh:null,
-		updatedAt:timestamp,isStale:false,sparkline:[99,99.5,100],source:'Twelve Data',
-	};
-}
-
-function isolatedMockHistory(asset:LiveMarketAsset,from:string,to:string,interval:string):MarketCandle[]{
-	const start=Math.max(Date.parse(from)||0,Date.now()-24*60*60_000);
-	const end=Math.max(start,Date.parse(to)||Date.now());
-	const seconds=Math.max(60,chartIntervalSeconds(interval));
-	const candles:MarketCandle[]=[];
-	for(let timestamp=start;timestamp<=end&&candles.length<5000;timestamp+=seconds*1000){
-		candles.push({time:Math.floor(timestamp/1000),open:99,high:101,low:98,close:100,volume:1000});
-	}
-	if(!candles.length)candles.push({time:Math.floor(Date.now()/1000),open:99,high:101,low:98,close:100,volume:1000});
-	return normalizeChartCandles(candles);
-}
-
 // Adapter order is the failover priority; each successful response remains a single-provider dataset.
 function adapters(keys:MarketProviderKeys):Adapter[]{
 	const configured:Adapter[]=[
@@ -188,12 +167,14 @@ function adapters(keys:MarketProviderKeys):Adapter[]{
 		}]:[]),
 		...(keys.twelveDataApiKey?[{
 			id:'twelveData' as const,name:'Twelve Data',key:keys.twelveDataApiKey,baseUrl:keys.twelveDataBaseUrl,
-			categories:['STOCK','FOREX','CRYPTO'] as const,supportsExchange:true,historyIntervals:['1m','5m','15m','30m','1h','1wk','1mo','1d'],
-			getQuote:(asset:LiveMarketAsset)=>isolatedTwelveDataMock?Promise.resolve(isolatedMockQuote(asset)):provider().getQuote(asset),
-			getHistory:(asset:LiveMarketAsset,from:string,to:string,interval:string)=>isolatedTwelveDataMock?Promise.resolve(isolatedMockHistory(asset,from,to,interval)):provider().getHistory(asset,from,to,interval),
-			search:(query:string,limit:number)=>isolatedTwelveDataMock?Promise.resolve([{symbol:'AAPL',name:'Apple Inc.',exchange:'NASDAQ',type:'Common Stock',country:'United States'}]):provider().search(query,limit),
+			categories:isolatedTwelveDataMock?['INDEX','STOCK','FOREX','CRYPTO'] as const:['STOCK','FOREX','CRYPTO'] as const,
+			supportsExchange:true,
+			historyIntervals:isolatedTwelveDataMock?TIMEFRAMES.map(timeframe=>timeframe.interval):['1m','5m','15m','30m','1h','1wk','1mo','1d'],
+			getQuote:(asset:LiveMarketAsset)=>isolatedTwelveDataMock?Promise.resolve(createIsolatedMarketQuote(asset)):provider().getQuote(asset),
+			getHistory:(asset:LiveMarketAsset,from:string,to:string,interval:string)=>isolatedTwelveDataMock?Promise.resolve(createIsolatedMarketHistory(asset,from,to,interval)):provider().getHistory(asset,from,to,interval),
+			search:(query:string,limit:number)=>isolatedTwelveDataMock?Promise.resolve(searchIsolatedMarketFixtures(query,limit)):provider().search(query,limit),
 			getIndicator:(symbol:string,indicator:TwelveDataIndicator,interval:string,outputsize:number)=>isolatedTwelveDataMock?Promise.resolve({values:[]}):provider().getIndicator(symbol,indicator,interval,outputsize),
-			getMarketState:()=>isolatedTwelveDataMock?Promise.resolve([{exchange:'NASDAQ',market_state:'open'}]):provider().getMarketState(),
+			getMarketState:()=>isolatedTwelveDataMock?Promise.resolve(getIsolatedMarketStateFixtures()):provider().getMarketState(),
 		}]:[]),
 		...(keys.finnhubApiKey?[{
 			id:'finnhub' as const,name:'Finnhub',key:keys.finnhubApiKey,categories:['STOCK'] as const,

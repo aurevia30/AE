@@ -1,5 +1,5 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
-import {getMarketAsset} from '@/lib/live-market';
+import {MARKET_ASSETS,getMarketAsset} from '@/lib/live-market';
 
 const scheduler=vi.hoisted(()=>({priorities:[] as number[],serial:false}));
 
@@ -45,8 +45,45 @@ describe('market-data provider selection and readiness',()=>{
 			binanceApiKey:'must-not-be-used',
 			productionLicenseConfirmed:false,
 		});
-		expect(quote).toMatchObject({price:100,source:'Twelve Data',isStale:false});
+		expect(quote).toMatchObject({price:67_500,source:'Twelve Data',isStale:false});
 		expect(fetcher).not.toHaveBeenCalled();
+	});
+
+	it('provides validated deterministic quote, history, search, and market-state fixtures for all catalog assets',async()=>{
+		vi.stubEnv('AUREVIA_E2E_TWELVE_DATA_MOCK','1');
+		vi.stubEnv('AUREVIA_E2E_DATABASE_URL','postgresql://localhost/aurevia_e2e');
+		vi.stubEnv('TWELVE_DATA_API_KEY','aurevia-e2e-only-not-a-real-key');
+		vi.stubGlobal('fetch',vi.fn(()=>{throw new Error('E2E fixture attempted a network request.')}));
+		vi.resetModules();
+		const isolated=await import('@/lib/market-data/provider-manager');
+		const providers={
+			twelveDataApiKey:'aurevia-e2e-only-not-a-real-key',
+			twelveDataBaseUrl:'https://api.twelvedata.com',
+			productionLicenseConfirmed:false,
+		};
+		const quotes=await Promise.all(MARKET_ASSETS.map(asset=>isolated.getConfiguredMarketQuote(asset,providers,{requireExecutable:true})));
+		expect(quotes).toHaveLength(41);
+		for(const [index,quote] of quotes.entries()){
+			const asset=MARKET_ASSETS[index];
+			expect(quote).toMatchObject({asset:{id:asset.id,ticker:asset.ticker},source:'Twelve Data',isStale:false});
+			expect(quote!.price).toBeGreaterThan(0);
+			expect(quote!.bid).toBeGreaterThan(0);
+			expect(quote!.ask).toBeGreaterThanOrEqual(quote!.bid!);
+			expect(Date.now()-Date.parse(quote!.updatedAt)).toBeLessThanOrEqual(30_000);
+		}
+		for(const asset of MARKET_ASSETS)for(const timeframe of ['1m','5m','15m','30m','1h','4h'] as const){
+			const range={start:new Date(Date.now()-24*60*60_000),end:new Date()};
+			const history=await isolated.getConfiguredMarketHistory(asset,timeframe,providers,range);
+			expect(history?.source).toBe('Twelve Data');
+			expect(history?.candles.length).toBeGreaterThan(0);
+			for(const candle of history!.candles){
+				expect(candle.high).toBeGreaterThanOrEqual(Math.max(candle.open,candle.close));
+				expect(candle.low).toBeLessThanOrEqual(Math.min(candle.open,candle.close));
+				expect(candle.volume).toBeGreaterThanOrEqual(0);
+			}
+		}
+		await expect(isolated.getConfiguredMarketSearch('NVIDIA',10,providers)).resolves.toMatchObject({results:[{symbol:'NVDA',name:'NVIDIA Corporation'}],source:'Twelve Data'});
+		await expect(isolated.getConfiguredMarketState(providers)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({exchange:'NASDAQ',market_state:'open',is_market_open:true})]));
 	});
 
 	it('uses Twelve Data before Alpaca for US stock quotes',async()=>{

@@ -179,6 +179,7 @@ export default function PortfolioExperience(){
 			</div>
 		</header>
 		{(data?.unreconciledPaperPositionCount??0)>0&&<p className="mb-4 text-xs leading-5 muted" role="status">Some recorded positions are pending wallet reconciliation and are excluded from account value and profit/loss. No balance or historical record has been changed.</p>}
+		{data?.accountMode==='DEMO'&&<div className="account-callout mb-4" role="status">This is a virtual practice account. Its balance and trading records are separate from REAL account records.</div>}
 		{notice&&<p className="mb-3 text-sm text-profit" role="status">{notice}</p>}
 		{error&&<div className="account-callout mb-4" role="alert"><span>{error}</span>{sessionStatus==='unauthenticated'?<Link className="text-link" href="/login">Sign in</Link>:sessionStatus==='loading'?<button type="button" className="text-link" onClick={()=>window.location.reload()}>Reload</button>:<button type="button" className="text-link" onClick={()=>void load(true)}>{translate('portfolioRetry')}</button>}</div>}
 		{loading&&!data?<AureviaLoading variant="inline" label={translate('portfolioLoading')} className="account-empty"/>:data&&<>

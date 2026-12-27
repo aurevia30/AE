@@ -85,13 +85,13 @@ export default function HomeMarketPreview(){
 				{current?.name&&<p className="market-instrument-name">{current.name}</p>}
 			</div>
 			<div className={`market-stage-price ${flash?`flash-${flash}`:''}`} aria-live="polite">
-				{current?current.price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:current.price<10?4:2}):status==='error'?translate('unavailable'):translate('loading')}
-				<small>{current?.quote.isStale?'Stale external quote':'External market quote'} · USD{changePct!==undefined&&<em className={changeClass}>{changePct>=0?'+':''}{(changePct*100).toFixed(2)}%</em>}</small>
+				{current&&!current.quote.isStale?current.price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:current.price<10?4:2}):current?.quote.isStale?'Price unavailable':status==='error'?translate('unavailable'):translate('loading')}
+				<small>{current?.quote.isStale?'Stale external quote unavailable':'External market quote'} · USD{changePct!==undefined&&!current?.quote.isStale&&<em className={changeClass}>{changePct>=0?'+':''}{(changePct*100).toFixed(2)}%</em>}</small>
 			</div>
 		</div>
 		<div className="market-stage-chart">
 			{currentHistory
-				?<LivePriceChart candles={currentHistory.candles} quote={currentQuoteSource&&isExternalMarketDataSource(currentQuoteSource)?current.quote:undefined} timeframe={timeframe} onTimeframeChange={setTimeframe} interval={currentHistory.interval} source={currentHistory.source} historyStale={currentHistory.isStale} loading={historyLoading} error={historyError}/>
+				?<LivePriceChart candles={currentHistory.candles} quote={currentQuoteSource&&isExternalMarketDataSource(currentQuoteSource)&&!current.quote.isStale?current.quote:undefined} timeframe={timeframe} onTimeframeChange={setTimeframe} interval={currentHistory.interval} source={currentHistory.source} historyStale={currentHistory.isStale} loading={historyLoading} error={historyError}/>
 					:<div className="market-chart-empty" role={historyError?'alert':'status'}>{historyError||'Loading provider market history…'}{historyError&&<button type="button" className="button-secondary mt-3" onClick={()=>setHistoryRetry(value=>value+1)} disabled={historyLoading}>Retry history</button>}</div>}
 			<div className="chart-axis-labels"><span>{currentHistory?'PROVIDER MARKET DATA':'MARKET HISTORY'}</span><span>{translate('marketFeedLabel')}</span></div>
 		</div>

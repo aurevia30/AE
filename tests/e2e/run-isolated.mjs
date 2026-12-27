@@ -191,7 +191,7 @@ const e2eAdminPassword=`Aa1!${randomUUID()}`;
 const e2eTestSecret=randomBytes(32).toString('hex');
 const databaseName='aurevia_e2e';
 const databaseUser='aurevia_e2e';
-const twelveDataMock=process.argv.includes('--twelve-data-mock');
+const twelveDataMock=true;
 const playwrightArguments=process.argv.slice(2).filter(argument=>argument!=='--twelve-data-mock');
 const useDevelopmentE2eServer=process.env.AUREVIA_E2E_DEV_SERVER==='1';
 const portReservations=[];

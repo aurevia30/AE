@@ -23,6 +23,10 @@ REAL financial requests are recorded through Aurevia's internal ledger. New depo
 - Deployment: Docker/Compose, Render Node service, Vercel serverless configuration
 - PWA: manifest and service worker
 
+## 2.1 User-interface and notice standards
+
+All new and existing UI work follows [the Aurevia User Interface Standards](./docs/USER-INTERFACE-STANDARDS.md). In particular, do not add unnecessary display notices; keep policy text centralized in Policy/Legal and preserve essential contextual feedback for real operational, financial, security, and validation outcomes.
+
 ## 3. Complete folder structure
 
 ```text

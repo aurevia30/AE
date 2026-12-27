@@ -133,7 +133,7 @@ export default function LivePriceChart({candles,quote,timeframe,interval,loading
 	const providerHistory=!!source&&isExternalMarketDataSource(source);
 	const internalDemoQuote=source==='Aurevia Internal'&&quote?.source===source;
 	const chartHistoryAvailable=providerHistory;
-	const displayCandles=useMemo(()=>chartHistoryAvailable?normalizeChartCandles(candles):[],[candles,chartHistoryAvailable]);
+	const displayCandles=useMemo(()=>chartHistoryAvailable&&!quoteOnly?normalizeChartCandles(candles):[],[candles,chartHistoryAvailable,quoteOnly]);
 	const pricePrecision=useMemo(()=>chartPricePrecision(displayCandles,quote?.asset.type,quote?.price),[displayCandles,quote?.asset.type,quote?.price]);
 	const activeInterval=interval||TIMEFRAMES.find(item=>item.id===timeframe)?.interval||'1m';
 	const candleIntervalSeconds=chartIntervalSeconds(activeInterval);
@@ -577,7 +577,7 @@ export default function LivePriceChart({candles,quote,timeframe,interval,loading
 				:<div className="live-chart-readout-values"><span>{loading?'Loading chart…':unavailableMessage||'OHLC values unavailable'}</span></div>}
 		</div>
 		<div className="live-chart-plot">
-			<div className={`live-chart-canvas ${drawingEnabled?'is-drawing':''}`} style={isFullscreen?{minHeight:0,flex:1}:undefined} ref={host} role={chartHistoryAvailable&&displayCandles.length?'region':undefined} aria-label={chartHistoryAvailable&&displayCandles.length?'Interactive live market candlestick and volume chart':undefined}/>
+			<div className={`live-chart-canvas ${drawingEnabled?'is-drawing':''}`} style={isFullscreen?{minHeight:0,flex:1}:undefined} ref={host} role={chartHistoryAvailable&&displayCandles.length?'region':undefined} aria-label={chartHistoryAvailable&&displayCandles.length?'Interactive live market candlestick and volume chart':undefined} aria-hidden={!displayCandles.length?true:undefined}/>
 			{!displayCandles.length&&<div className="live-chart-empty-state" role={error?'alert':'status'}>
 				<span>{loading?'Loading provider chart history…':quoteOnly&&quoteIsUsable?'OHLC history is unavailable; showing the latest verified quote only.':error||unavailableMessage||'No historical candles are available for this instrument and timeframe.'}</span>
 				{!loading&&onRetry&&<button type="button" onClick={onRetry}>Retry chart data</button>}

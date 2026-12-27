@@ -1230,7 +1230,7 @@ test('authenticated home market uses REAL provider candles and keeps account nav
 		await expect(timeframeControls.getByRole('button',{name:timeframe,exact:true})).toBeVisible();
 	}
 	await expect(timeframeControls.getByRole('button',{name:'1D'})).toBeVisible();
-	await expect(timeframeControls.getByRole('button',{name:'1m'})).toHaveAttribute('aria-pressed','true');
+	await expect(timeframeControls.getByRole('button',{name:'1m',exact:true})).toHaveAttribute('aria-pressed','true');
 	await expect(page.getByRole('group',{name:'Chart style'})).toHaveCount(0);
 	await expect(page.getByRole('region',{name:'Market summary'})).toContainText('67,500.00');
 	await expect(page.getByRole('button',{name:'Replay',exact:true})).toBeVisible();
@@ -2610,16 +2610,27 @@ test('REAL trade chart displays provider candles and falls back to a verified qu
 	await loginAs(page,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
 	await selectAccountMode(page,'REAL');
 	let historyAvailable=false;
+	const quote={
+		asset:{id:'BTC',ticker:'BTC-USD',name:'Bitcoin USD',type:'CRYPTO',currency:'USD'},
+		price:42_000,bid:41_990,ask:42_010,change:100,changePercent:0.24,marketStatus:'OPEN',
+		previousClose:41_900,open:41_900,volume:100,dayLow:41_800,dayHigh:42_100,
+		fiftyTwoWeekLow:null,fiftyTwoWeekHigh:null,updatedAt:new Date().toISOString(),
+		isStale:false,sparkline:[],source:'Twelve Data',
+	};
+	await page.route('**/api/market',async route=>{
+		const response=await route.fetch();
+		const instruments=await response.json() as Array<Record<string,unknown>>;
+		const consistentInstruments=instruments.map(instrument=>
+			String(instrument.symbol||'').toUpperCase().replace(/[^A-Z0-9]/g,'')==='BTCUSD'
+				?{...instrument,price:quote.price,change:quote.change/quote.previousClose,changePercent:quote.changePercent,source:quote.source,marketStatus:quote.marketStatus,isStale:false,lastUpdatedAt:quote.updatedAt,updatedAt:quote.updatedAt}
+				:instrument,
+		);
+		return route.fulfill({response,body:JSON.stringify(consistentInstruments)});
+	});
 	await page.route('**/api/live-markets**',async route=>{
 		const url=new URL(route.request().url());
 		if(url.pathname==='/api/live-markets'){
-			return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({quotes:[{
-				asset:{id:'BTC',ticker:'BTC-USD',name:'Bitcoin USD',type:'CRYPTO',currency:'USD'},
-				price:42_000,bid:41_990,ask:42_010,change:100,changePercent:0.24,
-				previousClose:41_900,open:41_900,volume:100,dayLow:41_800,dayHigh:42_100,
-				fiftyTwoWeekLow:null,fiftyTwoWeekHigh:null,updatedAt:new Date().toISOString(),
-				isStale:false,sparkline:[],source:'Twelve Data',
-			}]})});
+			return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({quotes:[quote]})});
 		}
 		if(url.pathname==='/api/live-markets/BTC'){
 			if(!historyAvailable)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Provider candle history is unavailable.'})});
