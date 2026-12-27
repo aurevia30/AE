@@ -2,13 +2,15 @@
 
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
-import {Activity,ArrowDownRight,ArrowRight,ArrowUpRight,BriefcaseBusiness,CheckCircle2,Eye,EyeOff,RefreshCw,Send,Settings,ShieldCheck,Sparkles,UsersRound,WalletCards} from 'lucide-react';
+import {Activity,ArrowRight,Eye,EyeOff,Landmark,ReceiptText,RefreshCw,Send,Settings2,ShieldCheck,SlidersHorizontal,Sparkles,UsersRound,WalletCards} from 'lucide-react';
 import AdminUserPhoto from '@/components/AdminUserPhoto';
 
 type DashboardData={
 	generatedAt:string;
 	metrics:{
-		users:{total:number;newThisWeek:number;previousWeek:number};
+		users:{total:number;active:number;newThisWeek:number;previousWeek:number};
+		wallets:{realUsdBalance:string};
+		trading:{ordersLast7Days:number};
 		deposits:{totalUsd:string;last7DaysUsd:string;changePercent:number|null};
 		withdrawals:{totalUsd:string;last7DaysUsd:string;changePercent:number|null};
 		investments:{totalUsd:string;last7DaysUsd:string;changePercent:number|null};
@@ -22,7 +24,6 @@ type DashboardData={
 	archivedActivity:DashboardActivity[];
 	dismissedActivity:DashboardActivity[];
 	showLiveActivity:boolean;
-	limitations:{financialCurrency:string;financialAccountMode:string;investmentTotalMeaning:string;accountTypesMeaning:string};
 };
 
 type DashboardActivity={id:string;action:string;entity:string;createdAt:string;actor:{name:string|null}|null};
@@ -63,11 +64,11 @@ function ActivityRow({event,reference,hidden,busy,onToggle}:{event:DashboardActi
 	</li>;
 }
 
-function MetricCard({label,value,detail,change,icon:Icon}:{label:string;value:string;detail:string;change?:number|null;icon:typeof UsersRound}){
+function MetricCard({label,value,detail,icon:Icon}:{label:string;value:string;detail:string;icon:typeof UsersRound}){
 	return <article className="admin-metric-card">
 		<div className="admin-metric-top"><span>{label}</span><span className="admin-metric-icon"><Icon size={17}/></span></div>
 		<strong>{value}</strong>
-		<div className="admin-metric-bottom"><span>{detail}</span>{change!==undefined&&change!==null&&<span className={`admin-metric-change ${change<0?'is-down':''}`}>{change>=0?<ArrowUpRight size={13}/>:<ArrowDownRight size={13}/>} {Math.abs(change)}% vs prior 7d</span>}</div>
+		<div className="admin-metric-bottom"><span>{detail}</span></div>
 	</article>;
 }
 
@@ -108,7 +109,7 @@ function DashboardAssistant({data}:{data:DashboardData}){
 	const maxDaily=Math.max(1,...data.daily.flatMap(day=>[day.depositsUsd,day.withdrawalsUsd]));
 
 	return <section className="admin-panel admin-dashboard-assistant" aria-labelledby="admin-ai-dashboard-heading">
-		<header className="admin-panel-heading"><div><p className="admin-eyebrow">CONFIGURATION ONLY · LIVE ADMIN METRICS</p><h2 id="admin-ai-dashboard-heading"><Sparkles size={17}/> Ask the dashboard</h2><p>Describe the Aurevia metrics you want to focus on.</p></div><span className="admin-ai-badge">AI ASSIST</span></header>
+		<header className="admin-panel-heading"><div><h2 id="admin-ai-dashboard-heading"><Sparkles size={17}/> Dashboard view</h2></div></header>
 		<form className="admin-dashboard-assistant-form" onSubmit={submit}>
 			<label className="sr-only" htmlFor="admin-dashboard-question">Ask about dashboard metrics</label>
 			<input id="admin-dashboard-question" value={question} onChange={event=>setQuestion(event.target.value)} maxLength={1000} minLength={3} placeholder="e.g. Compare deposits and withdrawals over the last 7 days" required/>
@@ -143,7 +144,7 @@ function PlatformChart({daily}:{daily:DashboardData['daily']}){
 	}).join(' ');
 	const barWidth=Math.min(34,Math.max(10,592/Math.max(1,daily.length)*.48));
 	return <section className="admin-panel admin-chart-panel" aria-labelledby="admin-platform-overview">
-		<header className="admin-panel-heading"><div><p className="admin-eyebrow">Real ACCOUNT ACTIVITY</p><h2 id="admin-platform-overview">Funding activity</h2><p>Approved internal-ledger USD deposits and settled withdrawals, daily.</p></div><span className="admin-period-label">LAST 7 DAYS · Real</span></header>
+		<header className="admin-panel-heading"><div><p className="admin-eyebrow">REAL USD · 7 DAYS</p><h2 id="admin-platform-overview">Funding activity</h2></div></header>
 		<div className="admin-chart-legend"><span><i className="deposit-dot"/>Deposits</span><span><i className="withdrawal-dot"/>Withdrawals</span></div>
 		{daily.length===0?<p className="admin-empty-state">Daily activity unavailable.</p>:<>
 			<svg className="admin-platform-chart" viewBox="0 0 700 250" role="img" aria-labelledby="admin-chart-title admin-chart-description">
@@ -204,15 +205,15 @@ export default function AdminDashboard(){
 		try{
 			const [dashboardResponse,healthResponse]=await Promise.all([
 				fetch('/api/admin/dashboard',{cache:'no-store'}),
-				fetch('/api/health',{cache:'no-store'}),
+				showLoading?fetch('/api/health',{cache:'no-store'}):Promise.resolve(null),
 			]);
 			const result=await dashboardResponse.json();
 			if(!dashboardResponse.ok)throw new Error(result.error||'Unable to load dashboard data.');
 			setData(result as DashboardData);
-			if(healthResponse.ok){
+			if(healthResponse?.ok){
 				try{setHealth(await healthResponse.json() as Health)}
 				catch{setHealth({ok:false,database:'unavailable'})}
-			}else setHealth({ok:false,database:'unavailable'});
+			}else if(healthResponse)setHealth({ok:false,database:'unavailable'});
 		}catch(exception){setError(exception instanceof Error?exception.message:'Unable to load dashboard data.');}
 		finally{setLoading(false);}
 	},[]);
@@ -266,26 +267,30 @@ export default function AdminDashboard(){
 
 	return <main className="account-page admin-dashboard-page">
 		<header className="admin-dashboard-heading">
-			<div><nav className="admin-dashboard-breadcrumb" aria-label="Breadcrumb"><Link href="/admin">Home</Link><span>/</span><span>Dashboards</span><span>/</span><span aria-current="page">CRM Dashboard</span></nav><p className="admin-eyebrow">AUREVIA EXCHANGE · CUSTOMER OPERATIONS</p><h1>CRM Dashboard</h1><p>Live customer, account, and platform activity.</p></div>
+			<div><p className="admin-eyebrow">AUREVIA ADMIN</p><h1>Overview</h1></div>
 			<div className="admin-dashboard-header-actions">
 				<nav className="admin-dashboard-shortcuts" aria-label="Administrator dashboard shortcuts">
-					<Link href="/admin/users" title="Users" aria-label="Users"><UsersRound size={15}/></Link>
-					<Link href="/admin/kyc" title="KYC verification" aria-label="KYC verification"><CheckCircle2 size={15}/></Link>
-					<Link href="/admin/payments" title="Funding" aria-label="Funding"><WalletCards size={15}/></Link>
-					<Link href="/admin/investments" title="Investments" aria-label="Investments"><BriefcaseBusiness size={15}/></Link>
-					<Link href="/admin/operations" title="Orders and ledger" aria-label="Orders and ledger"><Activity size={15}/></Link>
-					<Link href="/admin/settings" title="Settings" aria-label="Settings"><Settings size={15}/></Link>
+					<Link href="/admin/payments"><ReceiptText size={14}/>Transactions</Link>
+					<Link href="/admin/users"><UsersRound size={14}/>Users</Link>
+					<Link href="/admin/wallet"><WalletCards size={14}/>Wallet</Link>
+					<Link href="/admin/operations"><Activity size={14}/>Trading</Link>
+					<Link href="/admin/markets"><Settings2 size={14}/>Markets</Link>
+					<Link href="/admin/audit-logs"><ShieldCheck size={14}/>Audit</Link>
+					<Link href="/admin/settings"><SlidersHorizontal size={14}/>Settings</Link>
 				</nav>
-				<button type="button" className="admin-refresh-button" onClick={()=>void load()} disabled={loading}><RefreshCw size={15} className={loading?'admin-refresh-spinning':''}/>Refresh data</button>
+				<button type="button" className="admin-refresh-button" aria-label="Refresh dashboard" onClick={()=>void load()} disabled={loading}><RefreshCw size={15} className={loading?'admin-refresh-spinning':''}/></button>
 			</div>
 		</header>
-		{data&&<DashboardAssistant data={data}/>}
+		{data&&<details className="admin-dashboard-assistant-disclosure"><summary>Customize dashboard</summary><DashboardAssistant data={data}/></details>}
 		{error&&<p className="admin-dashboard-error" role="alert">{error}<button type="button" onClick={()=>void load()}>Retry</button></p>}
-		{loading&&!data?<div className="admin-dashboard-loading" role="status"><span className="admin-loading-indicator"/>Loading live platform data…</div>:data&&<>
-			<section className="admin-kpi-grid" aria-label="Customer relationship metrics">
-				<MetricCard label="Total customers" value={integer.format(data.metrics.users.total)} detail="Registered accounts" icon={UsersRound}/>
-				<MetricCard label="New this week" value={integer.format(data.metrics.users.newThisWeek)} detail={`Previous week ${integer.format(data.metrics.users.previousWeek)}`} change={data.metrics.users.previousWeek?((data.metrics.users.newThisWeek-data.metrics.users.previousWeek)/data.metrics.users.previousWeek)*100:null} icon={ArrowUpRight}/>
-				<MetricCard label="Pending verification" value={integer.format(data.kyc.pending)} detail={`${integer.format(data.kyc.verified)} verified · ${integer.format(data.kyc.rejected)} rejected`} icon={ShieldCheck}/>
+		{loading&&!data?<section className="admin-kpi-grid" aria-label="Loading dashboard" role="status">{Array.from({length:6},(_,index)=><div className="admin-metric-skeleton" key={index}><span/><b/><i/></div>)}</section>:data&&<>
+			<section className="admin-kpi-grid" aria-label="Platform overview">
+				<MetricCard label="Total users" value={integer.format(data.metrics.users.total)} detail={`${integer.format(data.metrics.users.newThisWeek)} new this week · current accounts`} icon={UsersRound}/>
+				<MetricCard label="Active users" value={integer.format(data.metrics.users.active)} detail="Account status: active" icon={ShieldCheck}/>
+				<MetricCard label="Real USD wallet balances" value={money.format(Number(data.metrics.wallets.realUsdBalance))} detail="Customer ledger accounts" icon={WalletCards}/>
+				<MetricCard label="Pending deposits" value={integer.format(data.queues.pendingDeposits)} detail="Awaiting review" icon={ReceiptText}/>
+				<MetricCard label="Pending withdrawals" value={integer.format(data.queues.pendingWithdrawals)} detail="Review and processing" icon={Landmark}/>
+				<MetricCard label="Trading activity" value={integer.format(data.metrics.trading.ordersLast7Days)} detail="Orders · last 7 days" icon={Activity}/>
 			</section>
 			<AdminWorkQueue queues={data.queues}/>
 			<div className="admin-dashboard-main-grid">
@@ -294,22 +299,10 @@ export default function AdminDashboard(){
 					<AccountStatus kyc={data.kyc}/>
 					<section className="admin-panel" aria-labelledby="admin-account-types-heading">
 						<header className="admin-panel-heading"><div><p className="admin-eyebrow">ACCOUNT MODES</p><h2 id="admin-account-types-heading">Account types</h2></div><UsersRound size={18} className="admin-panel-icon"/></header>
-						<div className="admin-account-type-list"><div><span className="admin-mode-icon demo"><Activity size={16}/></span><span><b>Demo</b><small>Current account mode</small></span><strong>{integer.format(data.accountTypes.DEMO)}</strong></div><div><span className="admin-mode-icon real"><ShieldCheck size={16}/></span><span><b>Real</b><small>Internal ledger mode</small></span><strong>{integer.format(data.accountTypes.REAL)}</strong></div></div>
-						<p className="admin-panel-note">{data.limitations.accountTypesMeaning}</p>
+						<div className="admin-account-type-list"><div><span className="admin-mode-icon demo"><Activity size={16}/></span><span><b>Demo</b></span><strong>{integer.format(data.accountTypes.DEMO)}</strong></div><div><span className="admin-mode-icon real"><ShieldCheck size={16}/></span><span><b>Real</b></span><strong>{integer.format(data.accountTypes.REAL)}</strong></div></div>
 					</section>
 				</div>
 			</div>
-			<section className="admin-quick-actions" aria-labelledby="admin-quick-actions-heading">
-				<div><p className="admin-eyebrow">SHORTCUTS</p><h2 id="admin-quick-actions-heading">Quick actions</h2></div>
-				<div className="admin-quick-action-list">
-					<QuickAction href="/admin/kyc" label="Review KYC" icon={CheckCircle2}/>
-					<QuickAction href="/admin/payments" label="Review financial requests" icon={WalletCards}/>
-					<QuickAction href="/admin/payments" label="Process deposit" icon={WalletCards}/>
-					<QuickAction href="/admin/payments?type=WITHDRAWAL" label="Process withdrawal" icon={ArrowUpRight}/>
-					<QuickAction href="/admin/investments" label="Investments" icon={BriefcaseBusiness}/>
-					<QuickAction href="/admin/cards" label="Cards" icon={WalletCards}/>
-				</div>
-			</section>
 			<div className="admin-dashboard-bottom-grid">
 				<section className="admin-panel admin-recent-users" aria-labelledby="admin-recent-users-heading">
 					<header className="admin-panel-heading"><div><p className="admin-eyebrow">USER ACCOUNTS</p><h2 id="admin-recent-users-heading">Recent users</h2></div><Link href="/admin/users" className="admin-panel-link">All users <ArrowRight size={14}/></Link></header>
@@ -335,31 +328,24 @@ export default function AdminDashboard(){
 							{archivedActivityDays.length?archivedActivityDays.map(([date,events])=><div className="admin-activity-day" key={date}><h3>{new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined,{dateStyle:'full',timeZone:'UTC'})} · {events.length}</h3><ol className="admin-activity-list">{events.map(event=><ActivityRow key={event.id} event={event} reference={new Date(data.generatedAt).getTime()} hidden={false} busy={activityBusyId===event.id} onToggle={setActivityVisibility}/>)}</ol></div>):<p className="admin-empty-state">No archived activity.</p>}
 						</details>
 						{data.dismissedActivity.length>0&&<details className="admin-activity-hidden"><summary>Hidden from dashboard · {data.dismissedActivity.length} records</summary><ol className="admin-activity-list">{data.dismissedActivity.map(event=><ActivityRow key={event.id} event={event} reference={new Date(data.generatedAt).getTime()} hidden busy={activityBusyId===event.id} onToggle={setActivityVisibility}/>)}</ol></details>}
-						<p className="admin-panel-note">Older activity is archived by date; hiding only removes it from this view, while audit history remains. This dashboard refreshes every minute. Visibility is saved until changed.</p>
 					</div>
-					{!data.showLiveActivity&&<p className="admin-panel-note">Live activity is hidden. Show it any time; this setting is saved until changed.</p>}
 				</section>
 			</div>
 		</>}
-		<footer className="admin-dashboard-footer"><span><i className={health?.ok?'is-online':'is-offline'}/>{health===null?'Checking system health…':health.ok&&health.database==='ok'?'System online · Database responding':'System health unavailable'}</span><span><ShieldCheck size={14}/>Authenticated admin workspace</span><span>{data?`Updated ${new Date(data.generatedAt).toLocaleTimeString()}`:'Live data'}</span></footer>
+		<footer className="admin-dashboard-footer"><span><i className={health?.ok?'is-online':'is-offline'}/>{health===null?'Checking system health…':health.ok&&health.database==='ok'?'System online':'System health unavailable'}</span><span>{data?`Updated ${new Date(data.generatedAt).toLocaleTimeString()}`:'Live data'}</span></footer>
 	</main>;
 }
 
 function AdminWorkQueue({queues}:{queues:DashboardData['queues']}){
 	const items=[
-		{label:'Real deposits awaiting review',count:queues.pendingDeposits,href:'/admin/payments',detail:'Review funding evidence'},
-		{label:'Real withdrawals in progress',count:queues.pendingWithdrawals,href:'/admin/payments?type=WITHDRAWAL',detail:'Approve and complete the withdrawal lifecycle'},
-		{label:'Identity cases needing review',count:queues.pendingKycCases,href:'/admin/kyc',detail:'Review first-party KYC submissions'},
-		{label:'Tier upgrade requests',count:queues.pendingTierReviews,href:'/admin/tiers',detail:'Review account tier requests'},
-		{label:'Support cases needing admin',count:queues.openSupportCases,href:'/admin/support',detail:'Respond to customer support'},
+		{label:'Deposits',count:queues.pendingDeposits,href:'/admin/payments'},
+		{label:'Withdrawals',count:queues.pendingWithdrawals,href:'/admin/payments?type=WITHDRAWAL'},
+		{label:'KYC cases',count:queues.pendingKycCases,href:'/admin/kyc'},
+		{label:'Tier reviews',count:queues.pendingTierReviews,href:'/admin/tiers'},
+		{label:'Support cases',count:queues.openSupportCases,href:'/admin/support'},
 	];
-	const total=items.reduce((sum,item)=>sum+item.count,0);
 	return <section className="admin-panel admin-work-queue" aria-labelledby="admin-work-queue-heading">
-		<header className="admin-panel-heading"><div><p className="admin-eyebrow">ACTION REQUIRED · LIVE QUEUE COUNTS</p><h2 id="admin-work-queue-heading">Admin work queue</h2><p>{total.toLocaleString()} items currently need administrator attention.</p></div><span className="admin-period-label">REFRESHES EVERY MINUTE</span></header>
-		<div className="admin-work-queue-list">{items.map(item=><Link href={item.href} key={item.label} className="admin-work-queue-item"><span><b>{item.label}</b><small>{item.detail}</small></span><strong aria-label={`${item.count} items`}>{item.count.toLocaleString()}</strong><ArrowRight size={15}/></Link>)}</div>
+		<header className="admin-panel-heading"><div><h2 id="admin-work-queue-heading">Review queue</h2></div></header>
+		<div className="admin-work-queue-list">{items.map(item=><Link href={item.href} key={item.label} className="admin-work-queue-item"><span><b>{item.label}</b></span><strong aria-label={`${item.count} items`}>{item.count.toLocaleString()}</strong><ArrowRight size={15}/></Link>)}</div>
 	</section>;
-}
-
-function QuickAction({href,label,icon:Icon}:{href:string;label:string;icon:typeof CheckCircle2}){
-	return <Link href={href} className="admin-quick-action"><Icon size={16}/><span>{label}</span><ArrowRight size={13}/></Link>;
 }

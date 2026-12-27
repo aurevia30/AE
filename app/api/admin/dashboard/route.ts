@@ -56,14 +56,16 @@ export async function GET(){
 		};
 
 		const [
-			totalUsers,newUsersCurrent,newUsersPrevious,
+			totalUsers,activeUsers,newUsersCurrent,newUsersPrevious,
 			kycGroups,accountModeGroups,
 			depositsTotal,withdrawalsTotal,investmentsTotal,
 			investmentsCurrent,investmentsPrevious,
 			fundingDays,recentUsers,recentActivity,archivedActivity,dismissedActivity,
 			pendingDeposits,pendingWithdrawals,pendingKycCases,pendingTierReviews,openSupportCases,activityVisibility,
+			realUsdWalletBalance,tradingOrders,
 		]=await Promise.all([
 			db.user.count({where:activeUsersWhere}),
+			db.user.count({where:{role:'USER',status:UserStatus.ACTIVE}}),
 			db.user.count({where:{...activeUsersWhere,createdAt:{gte:currentWeekStart,lt:tomorrow}}}),
 			db.user.count({where:{...activeUsersWhere,createdAt:{gte:previousWeekStart,lt:previousWeekEnd}}}),
 			db.user.groupBy({by:['kycStatus'],where:{...activeUsersWhere,kycStatus:{in:activeKycStatuses}},_count:{_all:true}}),
@@ -124,6 +126,26 @@ export async function GET(){
 			db.tierUpgradeRequest.count({where:{status:TierUpgradeStatus.PENDING_REVIEW}}),
 			db.supportConversation.count({where:{status:{in:[SupportStatus.OPEN,SupportStatus.IN_REVIEW,SupportStatus.AWAITING_ADMIN]}}}),
 			db.systemSetting.findUnique({where:{key:ADMIN_DASHBOARD_ACTIVITY_VISIBLE_SETTING},select:{value:true}}),
+			db.$queryRaw<Array<{balance:Prisma.Decimal}>>(Prisma.sql`
+				WITH user_accounts AS (
+					SELECT "id", "startingBalance"
+					FROM "LedgerAccount"
+					WHERE "userId" IS NOT NULL
+						AND "accountMode" = 'REAL'
+						AND "currency" = 'USD'
+						AND "code" LIKE 'USER:%'
+				), ledger_balances AS (
+					SELECT entry."accountId",
+						SUM(CASE WHEN entry."type" = 'CREDIT' THEN entry."amount" ELSE -entry."amount" END) AS balance
+					FROM "LedgerEntry" AS entry
+					INNER JOIN user_accounts AS account ON account."id" = entry."accountId"
+					GROUP BY entry."accountId"
+				)
+				SELECT COALESCE(SUM(account."startingBalance" + COALESCE(ledger.balance, 0)), 0) AS balance
+				FROM user_accounts AS account
+				LEFT JOIN ledger_balances AS ledger ON ledger."accountId" = account."id"
+			`),
+			db.order.count({where:{createdAt:{gte:currentWeekStart,lt:tomorrow}}}),
 		]);
 
 		const kyc={verified:0,pending:0,rejected:0};
@@ -160,7 +182,9 @@ export async function GET(){
 		return NextResponse.json({
 			generatedAt:now.toISOString(),
 			metrics:{
-				users:{total:totalUsers,newThisWeek:newUsersCurrent,previousWeek:newUsersPrevious},
+				users:{total:totalUsers,active:activeUsers,newThisWeek:newUsersCurrent,previousWeek:newUsersPrevious},
+				wallets:{realUsdBalance:(realUsdWalletBalance[0]?.balance??new Prisma.Decimal(0)).toFixed(2)},
+				trading:{ordersLast7Days:tradingOrders},
 				deposits:{
 					totalUsd:(depositsTotal._sum.amount??new Prisma.Decimal(0)).toFixed(2),
 					last7DaysUsd:currentDeposits.toFixed(2),

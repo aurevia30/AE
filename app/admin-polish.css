@@ -1,0 +1,199 @@
+.admin-scope{
+	--admin-radius:10px;
+	--admin-space:14px;
+	min-width:320px;
+	max-width:100%;
+}
+
+.admin-scope :is(.admin-panel,.admin-metric-card,.admin-quick-actions,.admin-command-center-section,.admin-command-center-overview){
+	border:1px solid var(--theme-border);
+	border-radius:var(--admin-radius);
+	background:var(--theme-surface);
+	box-shadow:var(--theme-shadow);
+}
+
+.admin-scope :is(.admin-panel,.admin-command-center-section){padding:16px}
+.admin-scope .admin-metric-card{padding:15px}
+.admin-scope .admin-metric-icon{width:30px;height:30px;border-radius:8px}
+.admin-scope .admin-panel-heading h2{font-family:inherit;font-size:16px;font-weight:650}
+.admin-scope .admin-dashboard-heading{align-items:center;margin-bottom:16px}
+.admin-scope .admin-dashboard-heading h1{font-family:inherit;font-size:clamp(24px,2.5vw,32px);font-weight:650;letter-spacing:-.025em}
+.admin-scope .admin-dashboard-header-actions{gap:8px}
+.admin-scope .admin-dashboard-shortcuts{flex-wrap:wrap;gap:5px}
+.admin-scope .admin-dashboard-shortcuts a{
+	display:flex;
+	width:auto;
+	min-height:34px;
+	align-items:center;
+	gap:6px;
+	padding:0 9px;
+	border-color:var(--theme-border);
+	border-radius:7px;
+	background:var(--theme-page-secondary);
+	color:var(--theme-text-secondary);
+	font-size:10px;
+	text-decoration:none;
+	white-space:nowrap;
+}
+.admin-scope .admin-dashboard-shortcuts a:hover{
+	border-color:color-mix(in srgb,var(--theme-accent) 45%,var(--theme-border));
+	background:var(--theme-accent-soft);
+	color:var(--theme-text);
+}
+.admin-scope .admin-refresh-button{
+	width:38px;
+	min-height:38px;
+	justify-content:center;
+	padding:0;
+	border-color:var(--theme-border);
+	border-radius:8px;
+	background:var(--theme-surface);
+	color:var(--theme-accent);
+}
+.admin-scope .admin-kpi-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--admin-space)}
+.admin-scope .admin-metric-card{box-shadow:var(--theme-shadow)}
+.admin-scope .admin-metric-top,.admin-scope .admin-metric-bottom{color:var(--theme-text-secondary)}
+.admin-scope .admin-metric-card>strong{font-size:clamp(18px,1.7vw,25px);font-variant-numeric:tabular-nums}
+.admin-scope .admin-dashboard-main-grid,.admin-scope .admin-dashboard-bottom-grid{gap:var(--admin-space)}
+.admin-scope .admin-work-queue{margin-top:var(--admin-space)}
+.admin-scope .admin-work-queue-list{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.admin-scope .admin-work-queue-item{
+	min-height:52px;
+	padding:10px;
+	border-color:var(--theme-border);
+	border-radius:8px;
+	background:var(--theme-page-secondary);
+}
+.admin-scope .admin-work-queue-item b{font-size:11px}
+.admin-scope .admin-work-queue-item strong{border-radius:8px}
+.admin-scope .admin-account-menu{position:relative;flex:none}
+.admin-scope .admin-account-menu>summary{cursor:pointer;list-style:none}
+.admin-scope .admin-account-menu>summary::-webkit-details-marker{display:none}
+.admin-scope .admin-account-menu-panel{
+	position:absolute;
+	top:calc(100% + 9px);
+	right:0;
+	z-index:350;
+	display:grid;
+	min-width:180px;
+	gap:4px;
+	padding:6px;
+	border:1px solid var(--theme-border);
+	border-radius:9px;
+	background:var(--theme-popover);
+	box-shadow:var(--theme-shadow);
+}
+.admin-scope .admin-account-menu-panel :is(a,button){
+	display:flex;
+	min-height:38px;
+	align-items:center;
+	gap:8px;
+	padding:0 10px;
+	border:0;
+	border-radius:6px;
+	background:transparent;
+	color:var(--theme-text-secondary);
+	font:inherit;
+	font-size:11px;
+	text-align:left;
+	text-decoration:none;
+	cursor:pointer;
+}
+.admin-scope .admin-account-menu-panel :is(a,button):hover{background:var(--theme-selected);color:var(--theme-text)}
+.admin-scope .admin-account-menu-panel button svg{color:var(--theme-accent)}
+.admin-scope :is(.admin-table-wrap,.account-table-wrap,.admin-funding-records .overflow-x-auto){
+	max-width:100%;
+	overscroll-behavior-x:contain;
+	scrollbar-width:thin;
+}
+.admin-scope :is(.admin-table,.account-table,.admin-dashboard-table){font-variant-numeric:tabular-nums}
+.admin-scope :is(.admin-table,.account-table) :is(th,td){padding:9px 10px}
+.admin-scope main.account-page :is(button,.btn,a.btn){touch-action:manipulation}
+.admin-scope :is(.admin-panel,.admin-metric-card,.admin-work-queue-item,.admin-dashboard-shortcuts a){
+	transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease;
+}
+.admin-scope .admin-dashboard-assistant-disclosure{
+	margin:0 0 var(--admin-space);
+	border:1px solid var(--theme-border);
+	border-radius:9px;
+	background:var(--theme-surface);
+}
+.admin-scope .admin-dashboard-assistant-disclosure>summary{
+	min-height:38px;
+	padding:10px 13px;
+	color:var(--theme-text-secondary);
+	font-size:11px;
+	font-weight:600;
+	cursor:pointer;
+}
+.admin-scope .admin-dashboard-assistant-disclosure[open] .admin-dashboard-assistant{margin:0;border:0;border-top:1px solid var(--theme-divider);border-radius:0 0 9px 9px;box-shadow:none}
+.admin-scope .admin-dashboard-assistant .admin-panel-heading{margin:0 0 10px}
+.admin-scope .admin-dashboard-assistant .admin-panel-heading h2{margin:0;font-size:14px}
+.admin-scope .admin-metric-skeleton{
+	display:grid;
+	min-height:114px;
+	align-content:start;
+	gap:15px;
+	padding:15px;
+	border:1px solid var(--theme-border);
+	border-radius:var(--admin-radius);
+	background:var(--theme-surface);
+}
+.admin-scope .admin-metric-skeleton span,.admin-scope .admin-metric-skeleton b,.admin-scope .admin-metric-skeleton i{
+	display:block;
+	border-radius:5px;
+	background:var(--theme-skeleton);
+	animation:admin-skeleton-pulse 1.4s ease-in-out infinite;
+}
+.admin-scope .admin-metric-skeleton span{width:58%;height:10px}
+.admin-scope .admin-metric-skeleton b{width:74%;height:24px}
+.admin-scope .admin-metric-skeleton i{width:45%;height:8px}
+.admin-scope .admin-metric-skeleton b{animation-delay:.12s}
+.admin-scope .admin-metric-skeleton i{animation-delay:.24s}
+.admin-scope .admin-command-center-overview{background:var(--theme-surface)}
+.admin-scope .admin-command-center-section{background:var(--theme-surface)}
+
+@keyframes admin-skeleton-pulse{
+	50%{opacity:.48}
+}
+
+@media(max-width:1100px){
+	.admin-scope .admin-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+	.admin-scope .admin-work-queue-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+@media(max-width:760px){
+	.admin-scope .admin-dashboard-heading{align-items:stretch}
+	.admin-scope .admin-dashboard-header-actions{align-items:flex-start}
+	.admin-scope .admin-dashboard-shortcuts{justify-content:flex-start}
+	.admin-scope .admin-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+	.admin-scope .admin-metric-card{padding:12px}
+	.admin-scope .admin-metric-card>strong{margin:10px 0 8px;font-size:clamp(17px,5vw,22px)}
+	.admin-scope .admin-work-queue-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+	.admin-scope .admin-dashboard-shortcuts a{min-height:38px}
+	.admin-scope .admin-topbar-profile{width:36px;height:36px;justify-content:center}
+	.admin-scope .admin-topbar-profile>span:last-child{display:none}
+	.admin-scope .admin-account-menu-panel{position:fixed;top:calc(55px + env(safe-area-inset-top));right:10px}
+	.admin-scope .admin-dashboard-assistant-disclosure{margin-bottom:10px}
+	.admin-scope .admin-panel{padding:13px}
+	.admin-scope .admin-work-queue{margin-top:10px}
+	.admin-scope :is(.admin-dashboard-main-grid,.admin-dashboard-bottom-grid){gap:10px}
+}
+
+@media(max-width:380px){
+	.admin-scope .admin-work-queue-list{grid-template-columns:minmax(0,1fr)}
+	.admin-scope .admin-dashboard-shortcuts{gap:4px}
+	.admin-scope .admin-dashboard-shortcuts a{padding-inline:7px;font-size:9px}
+	.admin-scope .admin-kpi-grid{gap:7px}
+}
+
+@media(max-width:760px){
+	.admin-shell-chrome>.global-market-ticker{top:calc(100px + env(safe-area-inset-top))}
+	body:has(.admin-shell-chrome) main,
+	body:has(.admin-shell-chrome) main.account-page{padding-top:calc(140px + env(safe-area-inset-top))!important}
+}
+
+@media(prefers-reduced-motion:reduce){
+	.admin-scope .admin-metric-skeleton :is(span,b,i){animation:none}
+	.admin-scope :is(.admin-panel,.admin-metric-card,.admin-work-queue-item,.admin-dashboard-shortcuts a){transition:none}
+}

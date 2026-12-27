@@ -15,6 +15,7 @@ import './theme.css';
 import '@/styles/appearance-settings.css';
 import '@/styles/platform-upgrade.css';
 import '@/styles/device-fit.css';
+import './admin-polish.css';
 import 'swiper/css';
 import 'swiper/css/effect-fade';
 import StartupShell from '@/components/StartupShell';
