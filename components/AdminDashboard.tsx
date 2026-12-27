@@ -4,6 +4,8 @@ import {type KeyboardEvent,useCallback,useEffect,useMemo,useState} from 'react';
 import dynamic from 'next/dynamic';
 import {Activity,ArrowDownRight,ArrowRight,ArrowUpRight,BriefcaseBusiness,CheckCircle2,Eye,EyeOff,RefreshCw,Send,Settings,ShieldCheck,Sparkles,UsersRound,WalletCards} from 'lucide-react';
 import AdminUserPhoto from '@/components/AdminUserPhoto';
+import {fetchWithTimeout} from '@/lib/client-fetch';
+import {loadAdminDashboard} from '@/lib/admin-dashboard-client';
 
 const panelLoading=()=> <p className="account-empty" role="status">Loading administration tools…</p>;
 const AdminUsersPanel=dynamic(()=>import('@/components/AdminUsersPanel'),{loading:panelLoading});
@@ -60,7 +62,8 @@ type DashboardData={
 	accountTypes:{DEMO:number;REAL:number};
 	queues:{pendingDeposits:number;pendingWithdrawals:number;pendingKycCases:number;pendingTierReviews:number;openSupportCases:number};
 	walletBalances:Array<{accountMode:'DEMO'|'REAL';currency:string;balance:string}>;
-	completedTransactions:number;
+	completedTransactions:number|null;
+	walletOperationDataAvailable:boolean;
 	recentTradingActivity:Array<{id:string;user:string;symbol:string;side:string;type:string;status:string;accountMode:'DEMO'|'REAL';quantity:string;createdAt:string}>;
 	securityAlerts:{failedSignIns:number;restrictedAccounts:number};
 	recentUsers:Array<{id:string;name:string|null;email:string;accountMode:'DEMO'|'REAL';kycStatus:string;status:string;createdAt:string;hasAvatar:boolean}>;
@@ -275,17 +278,13 @@ export default function AdminDashboard(){
 		if(showLoading)setLoading(true);
 		setError('');
 		try{
-			const [dashboardResponse,healthResponse]=await Promise.all([
-				fetch('/api/admin/dashboard',{cache:'no-store'}),
-				showLoading?fetch('/api/health',{cache:'no-store'}):Promise.resolve(null),
-			]);
-			const result=await dashboardResponse.json();
-			if(!dashboardResponse.ok)throw new Error(result.error||'Unable to load dashboard data.');
+			const {dashboard,health:healthRequest}=loadAdminDashboard(
+				(input,init)=>fetchWithTimeout(input,init,15_000),
+				showLoading,
+			);
+			if(healthRequest)void healthRequest.then(setHealth);
+			const result=await dashboard;
 			setData(result as DashboardData);
-			if(healthResponse?.ok){
-				try{setHealth(await healthResponse.json() as Health)}
-				catch{setHealth({ok:false,database:'unavailable'})}
-			}else if(healthResponse)setHealth({ok:false,database:'unavailable'});
 		}catch(exception){setError(exception instanceof Error?exception.message:'Unable to load dashboard data.');}
 		finally{setLoading(false);}
 	},[]);
@@ -393,7 +392,7 @@ export default function AdminDashboard(){
 				<MetricCard label="Trading activity" value={integer.format(data.metrics.trading.ordersLast7Days)} detail="Orders · last 7 days" icon={Activity}/>
 				<MetricCard label="Pending deposits" value={integer.format(data.queues.pendingDeposits)} detail="Awaiting review" icon={WalletCards}/>
 				<MetricCard label="Pending withdrawals" value={integer.format(data.queues.pendingWithdrawals)} detail="In the approval lifecycle" icon={ArrowUpRight}/>
-				<MetricCard label="Completed transactions" value={integer.format(data.completedTransactions)} detail="Completed funding and wallet operations" icon={CheckCircle2}/>
+				<MetricCard label="Completed transactions" value={data.completedTransactions===null?'Unavailable':integer.format(data.completedTransactions)} detail={data.walletOperationDataAvailable?'Completed funding and wallet operations':'Wallet-operation records unavailable until the database migration is applied.'} icon={CheckCircle2}/>
 			</section>
 			<section className="admin-dashboard-main-grid">
 				<div className="admin-panel">

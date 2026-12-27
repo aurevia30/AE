@@ -49,24 +49,25 @@ describe('market-data provider selection and readiness',()=>{
 		expect(fetcher).not.toHaveBeenCalled();
 	});
 
-	it('uses Alpaca before Twelve Data for US stock quotes',async()=>{
-		const key='alpaca-primary-key';
-		const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({symbol:'AAPL',quote:{
-			S:'AAPL',bp:192.4,ap:192.6,t:new Date().toISOString(),
-		}}),{status:200}));
+	it('uses Twelve Data before Alpaca for US stock quotes',async()=>{
+		const key='twelve-primary-key';
+		const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({
+			close:'192.5',previous_close:'190',change:'2.5',percent_change:'1.3158',
+			timestamp:Math.floor(Date.now()/1000),bid:'192.4',ask:'192.6',
+		}),{status:200}));
 		vi.stubGlobal('fetch',fetcher);
 		const quote=await getConfiguredMarketQuote(getMarketAsset('AAPL')!,{
-			twelveDataApiKey:'twelve-fallback-key',twelveDataBaseUrl:'https://api.twelvedata.com',
-			alpacaApiKey:key,alpacaApiSecret:'alpaca-primary-secret',alpacaDataFeed:'iex',productionLicenseConfirmed:false,
+			twelveDataApiKey:key,twelveDataBaseUrl:'https://api.twelvedata.com',
+			alpacaApiKey:'alpaca-fallback-key',alpacaApiSecret:'alpaca-fallback-secret',alpacaDataFeed:'iex',productionLicenseConfirmed:false,
 		});
 
-		expect(quote).toMatchObject({price:192.5,source:'Alpaca',providerFeed:'IEX'});
+		expect(quote).toMatchObject({price:192.5,source:'Twelve Data'});
 		expect(fetcher).toHaveBeenCalledOnce();
-		expect(String(fetcher.mock.calls[0][0])).toContain('data.alpaca.markets');
+		expect(String(fetcher.mock.calls[0][0])).toContain('api.twelvedata.com');
 		expect(JSON.stringify(quote)).not.toContain(key);
 	});
 
-	it('tries Finnhub before Tiingo after Alpaca and Twelve Data fail',async()=>{
+	it('tries Finnhub before Tiingo after Twelve Data and Alpaca fail',async()=>{
 		const fetcher=vi.fn(async(input:RequestInfo|URL)=>{
 			const url=String(input);
 			if(url.includes('data.alpaca.markets')||url.includes('api.twelvedata.com')){
@@ -131,16 +132,15 @@ describe('market-data provider selection and readiness',()=>{
 		expect(fetcher).toHaveBeenCalledOnce();
 	});
 
-	it('starts Twelve Data failover before waiting for a stalled Alpaca request',async()=>{
-		let resolveAlpaca!:(response:Response)=>void;
+	it('starts Alpaca fallback after a stalled Twelve Data request',async()=>{
+		let resolveTwelveData!:(response:Response)=>void;
 		const fetcher=vi.fn((input:RequestInfo|URL)=>{
-			if(String(input).includes('data.alpaca.markets')){
-				return new Promise<Response>(resolve=>{resolveAlpaca=resolve});
+			if(String(input).includes('api.twelvedata.com')){
+				return new Promise<Response>(resolve=>{resolveTwelveData=resolve});
 			}
-			return Promise.resolve(new Response(JSON.stringify({
-				close:'192.5',previous_close:'190',change:'2.5',percent_change:'1.3158',
-				timestamp:Math.floor(Date.now()/1000),bid:'192.4',ask:'192.6',
-			}),{status:200}));
+			return Promise.resolve(new Response(JSON.stringify({symbol:'AAPL',quote:{
+				S:'AAPL',bp:192.4,ap:192.6,t:new Date().toISOString(),
+			}}),{status:200}));
 		});
 		vi.stubGlobal('fetch',fetcher);
 		vi.useFakeTimers();
@@ -151,12 +151,14 @@ describe('market-data provider selection and readiness',()=>{
 		});
 
 		expect(fetcher).toHaveBeenCalledOnce();
+		expect(String(fetcher.mock.calls[0][0])).toContain('api.twelvedata.com');
 		await vi.advanceTimersByTimeAsync(250);
-		await expect(result).resolves.toMatchObject({source:'Twelve Data',price:192.5});
-		resolveAlpaca(new Response(JSON.stringify({symbol:'AAPL',quote:{
-			S:'AAPL',bp:192.4,ap:192.6,t:new Date().toISOString(),
-		}}),{status:200}));
+		await expect(result).resolves.toMatchObject({source:'Alpaca',price:192.5});
 		expect(fetcher).toHaveBeenCalledTimes(2);
+		resolveTwelveData(new Response(JSON.stringify({
+			close:'192.5',previous_close:'190',change:'2.5',percent_change:'1.3158',
+			timestamp:Math.floor(Date.now()/1000),bid:'192.4',ask:'192.6',
+		}),{status:200}));
 	});
 
 	it('uses Tiingo IEX quotes for display but excludes them from stock execution',async()=>{

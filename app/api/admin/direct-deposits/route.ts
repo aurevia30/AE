@@ -9,6 +9,7 @@ import {availableWalletAmount,getWalletReservations} from '@/lib/real-wallet-res
 import {isAllowedMutationOrigin} from '@/lib/request-security';
 import {jsonSafe} from '@/lib/serializers';
 import {AdminDirectDepositError,createAdminDirectDeposit} from '@/lib/admin-direct-deposits';
+import {isMissingDatabaseTable} from '@/lib/prisma-capabilities';
 
 const depositSchema=z.object({
 	userId:z.string().trim().min(1).max(128),
@@ -184,6 +185,7 @@ export async function GET(request:Request){
 	}catch(error){
 		const status=authFailureStatus(error);
 		if(status)return NextResponse.json({error:status===401?'Unauthorized':'Forbidden'},{status});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Direct deposits are unavailable until the database migration is applied.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 		console.error('Direct deposit data unavailable.',error instanceof Error?error.name:'UnknownError');
 		return NextResponse.json({error:'Direct deposit data is temporarily unavailable.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 	}
@@ -248,6 +250,7 @@ export async function POST(request:Request){
 		if(error instanceof Error&&error.message==='PRIMARY_ADMIN_REQUIRED')return NextResponse.json({error:'Only the configured primary administrator can credit wallets.'},{status:403});
 		if(error instanceof Error&&error.message==='SINGLE_ADMIN_INVARIANT')return NextResponse.json({error:'The single-administrator policy is not satisfied.'},{status:403});
 		if(error&&typeof error==='object'&&'code'in error&&String(error.code)==='P2034')return NextResponse.json({error:'The wallet changed during the credit. Retry with the same request key.'},{status:409});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Direct deposits are unavailable until the database migration is applied.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 		console.error('Direct user deposit failed.',error&&typeof error==='object'&&'code'in error?String(error.code):error instanceof Error?error.name:'UnknownError');
 		return NextResponse.json({error:'Unable to credit this user wallet.'},{status:503});
 	}

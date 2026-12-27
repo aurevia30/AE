@@ -7,6 +7,7 @@ import {jsonSafe} from '@/lib/serializers';
 import {distributedRateLimit} from '@/lib/distributed-rate-limit';
 import {isAllowedMutationOrigin} from '@/lib/request-security';
 import {createWalletOperation,isUserWalletOperationType,WalletOperationError} from '@/lib/wallet-operations';
+import {isMissingDatabaseTable} from '@/lib/prisma-capabilities';
 
 const schema=z.object({
 	type:z.nativeEnum(WalletOperationType),
@@ -88,6 +89,7 @@ export async function GET(){
 	}catch(error){
 		const authStatus=authFailureStatus(error);
 		if(authStatus)return NextResponse.json({error:authStatus===401?'Unauthorized':'Forbidden'},{status:authStatus});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Wallet operations are unavailable until the database migration is applied.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 		console.error('Wallet operation history unavailable.',error instanceof Error?error.name:'UnknownError');
 		return NextResponse.json({error:'Wallet operation history is temporarily unavailable.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 	}
@@ -148,6 +150,7 @@ export async function POST(request:Request){
 		}
 		if(error instanceof Error&&error.message==='RATE_LIMITED')return NextResponse.json({error:'Too many wallet operations. Try again later.'},{status:429});
 		if(error&&typeof error==='object'&&'code'in error&&String(error.code)==='P2002')return NextResponse.json({error:'This wallet operation was already received.'},{status:409});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Wallet operations are unavailable until the database migration is applied.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 		console.error('Wallet operation failed.',error instanceof Error?error.name:'UnknownError');
 		return NextResponse.json({error:'Unable to complete the internal wallet operation.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 	}

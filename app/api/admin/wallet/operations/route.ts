@@ -1,10 +1,11 @@
 import {AccountMode,EntryType,Prisma,WalletOperationStatus} from '@prisma/client';
 import {NextResponse} from 'next/server';
 import {z,ZodError} from 'zod';
-import {requireAdmin} from '@/lib/auth';
+import {authFailureStatus,requireAdmin} from '@/lib/auth';
 import {db} from '@/lib/db';
 import {assertActiveBankAdmin} from '@/lib/platform-bank';
 import {refundWalletOperation,WalletOperationError} from '@/lib/wallet-operations';
+import {isMissingDatabaseTable} from '@/lib/prisma-capabilities';
 
 const querySchema=z.object({
 	mode:z.nativeEnum(AccountMode).optional(),
@@ -40,8 +41,11 @@ export async function GET(request:Request){
 		]);
 		return NextResponse.json({operations:rows,summary:totals,totalCount,page:input.page,pageSize,pageCount:Math.max(1,Math.ceil(totalCount/pageSize))},{headers:{'Cache-Control':'private, no-store'}});
 	}catch(error){
-		if(error instanceof Error&&error.message==='UNAUTHORIZED')return NextResponse.json({error:'Unauthorized'},{status:401});
-		return NextResponse.json({error:'Forbidden'},{status:403});
+		const status=authFailureStatus(error);
+		if(status)return NextResponse.json({error:status===401?'Unauthorized':'Forbidden'},{status});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Wallet operation data is unavailable until the database migration is applied.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
+		console.error('Admin wallet-operation report unavailable.',error instanceof Error?error.name:'UnknownError');
+		return NextResponse.json({error:'Wallet operation data is temporarily unavailable.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 	}
 }
 
@@ -102,6 +106,7 @@ export async function POST(request:Request){
 			return NextResponse.json({error:error.code.replaceAll('_',' ').toLowerCase()},{status});
 		}
 		if(error&&typeof error==='object'&&'code'in error&&String(error.code)==='P2002')return NextResponse.json({error:'This refund was already recorded.'},{status:409});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Wallet operations are unavailable until the database migration is applied.'},{status:503,headers:{'Cache-Control':'private, no-store'}});
 		console.error('Admin wallet operation failed.',error instanceof Error?error.name:'UnknownError');
 		return NextResponse.json({error:'Unable to complete the wallet operation.'},{status:503});
 	}

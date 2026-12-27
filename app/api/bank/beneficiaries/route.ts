@@ -5,6 +5,7 @@ import {authFailureStatus,requireUser} from '@/lib/auth';
 import {db} from '@/lib/db';
 import {isAllowedMutationOrigin} from '@/lib/request-security';
 import {assertBankAccountActive} from '@/lib/platform-bank';
+import {isMissingDatabaseTable} from '@/lib/prisma-capabilities';
 
 const createSchema=z.object({
 	aureviaExchangeId:z.string().trim().min(4).max(40),
@@ -22,6 +23,7 @@ export async function GET(){
 	}catch(error){
 		const status=authFailureStatus(error);
 		if(status)return NextResponse.json({error:status===401?'Unauthorized':'Forbidden'},{status});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Beneficiaries are unavailable until the database migration is applied.'},{status:503});
 		return NextResponse.json({error:'Beneficiaries are temporarily unavailable.'},{status:503});
 	}
 }
@@ -56,6 +58,7 @@ export async function POST(request:Request){
 		if(error instanceof Error&&error.message==='SELF_BENEFICIARY')return NextResponse.json({error:'You cannot add your own account as a beneficiary.'},{status:400});
 		if(error instanceof Error&&error.message==='RECIPIENT_UNAVAILABLE')return NextResponse.json({error:'The Aurevia recipient is unavailable.'},{status:404});
 		if(error instanceof Error&&error.message==='BANK_ACCOUNT_UNAVAILABLE')return NextResponse.json({error:'Bank account is unavailable.'},{status:403});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Beneficiaries are unavailable until the database migration is applied.'},{status:503});
 		return NextResponse.json({error:'Unable to save the beneficiary.'},{status:503});
 	}
 }

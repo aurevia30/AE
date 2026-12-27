@@ -23,6 +23,10 @@ function percentChange(current:number,previous:number){
 	return previous>0?Math.round(((current-previous)/previous)*100):null;
 }
 
+function isMissingWalletOperationTable(error:unknown){
+	return error!==null&&typeof error==='object'&&'code'in error&&String(error.code)==='P2021';
+}
+
 export async function GET(){
 	try{
 		await requireAdmin();
@@ -63,7 +67,7 @@ export async function GET(){
 			investmentsCurrent,investmentsPrevious,
 			fundingDays,recentUsers,recentActivity,archivedActivity,dismissedActivity,
 			pendingDeposits,pendingWithdrawals,pendingKycCases,pendingTierReviews,openSupportCases,activityVisibility,
-			walletBalances,completedFundingTransactions,completedWalletTransactions,recentTradingActivity,failedLoginEvents,restrictedAccounts,
+			walletBalances,completedFundingTransactions,walletOperationMetric,recentTradingActivity,failedLoginEvents,restrictedAccounts,
 			realUsdWalletBalance,tradingOrders,
 		]=await Promise.all([
 			db.user.count({where:{role:'USER'}}),
@@ -144,7 +148,11 @@ export async function GET(){
 				ORDER BY account."accountMode", account."currency"
 			`),
 			db.fundingRequest.count({where:{status:FundingStatus.COMPLETED}}),
-			db.walletOperation.count({where:{status:'COMPLETED'}}),
+			db.walletOperation.count({where:{status:'COMPLETED'}}).then(count=>({available:true as const,count})).catch(error=>{
+				if(!isMissingWalletOperationTable(error))throw error;
+				console.warn('Admin dashboard wallet-operation metric unavailable because its database table is missing.',{errorCode:'P2021'});
+				return {available:false as const,count:null};
+			}),
 			db.order.findMany({
 				select:{id:true,side:true,type:true,status:true,accountMode:true,quantity:true,createdAt:true,user:{select:{name:true,email:true}},instrument:{select:{symbol:true}}},
 				orderBy:{createdAt:'desc'},
@@ -238,7 +246,10 @@ export async function GET(){
 			accountTypes,
 			queues:{pendingDeposits,pendingWithdrawals,pendingKycCases,pendingTierReviews,openSupportCases},
 			walletBalances:walletBalances.map(row=>({accountMode:row.accountMode,currency:row.currency,balance:row.balance.toString()})),
-			completedTransactions:completedFundingTransactions+completedWalletTransactions,
+			completedTransactions:walletOperationMetric.available
+				?completedFundingTransactions+walletOperationMetric.count
+				:null,
+			walletOperationDataAvailable:walletOperationMetric.available,
 			recentTradingActivity:recentTradingActivity.map(order=>({
 				id:order.id,
 				user:order.user.name||order.user.email,

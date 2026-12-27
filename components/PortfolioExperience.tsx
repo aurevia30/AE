@@ -93,6 +93,7 @@ export default function PortfolioExperience(){
 		const controller=new AbortController();
 		requestController.current=controller;
 		if(showLoading)setLoading(true);
+		setError('');
 		try{
 			const response=await fetchWithTimeout('/api/portfolio',{cache:'no-store',signal:controller.signal},10_000);
 			const result=await response.json();
@@ -108,14 +109,40 @@ export default function PortfolioExperience(){
 		}
 	},[]);
 	useEffect(()=>{
-		if(sessionStatus!=='authenticated'||!accountMode)return;
+		if(sessionStatus==='loading'){
+			setData(null);
+			setLoading(true);
+			setError('');
+			return;
+		}
+		if(sessionStatus!=='authenticated'){
+			setData(null);
+			setError('Sign in to view your portfolio.');
+			setLoading(false);
+			return;
+		}
+		if(!accountMode){
+			setData(null);
+			setError('Your active account mode could not be confirmed. Refresh your session and try again.');
+			setLoading(false);
+			return;
+		}
 		setData(null);
+		setError('');
 		void load(true);
 		return()=>{
 			requestController.current?.abort();
 			requestController.current=null;
 		};
 	},[accountMode,sessionStatus,load]);
+	useEffect(()=>{
+		if(sessionStatus!=='loading')return;
+		const timer=window.setTimeout(()=>{
+			setError('Your session is taking longer than expected. Reload to try again.');
+			setLoading(false);
+		},10_000);
+		return()=>window.clearTimeout(timer);
+	},[sessionStatus]);
 
 	const performance=useMemo(()=>{
 		const snapshots=filterPerformanceSnapshots(data?.performance||[],timeframe);
@@ -153,7 +180,7 @@ export default function PortfolioExperience(){
 		</header>
 		{(data?.unreconciledPaperPositionCount??0)>0&&<p className="mb-4 text-xs leading-5 muted" role="status">Some recorded positions are pending wallet reconciliation and are excluded from account value and profit/loss. No balance or historical record has been changed.</p>}
 		{notice&&<p className="mb-3 text-sm text-profit" role="status">{notice}</p>}
-		{error&&<div className="account-callout mb-4" role="alert"><span>{error}</span><button type="button" className="text-link" onClick={()=>void load(true)}>{translate('portfolioRetry')}</button></div>}
+		{error&&<div className="account-callout mb-4" role="alert"><span>{error}</span>{sessionStatus==='unauthenticated'?<Link className="text-link" href="/login">Sign in</Link>:sessionStatus==='loading'?<button type="button" className="text-link" onClick={()=>window.location.reload()}>Reload</button>:<button type="button" className="text-link" onClick={()=>void load(true)}>{translate('portfolioRetry')}</button>}</div>}
 		{loading&&!data?<AureviaLoading variant="inline" label={translate('portfolioLoading')} className="account-empty"/>:data&&<>
 			<section className="portfolio-hero">
 				<div className="portfolio-value">

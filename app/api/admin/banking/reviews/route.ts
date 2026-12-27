@@ -4,6 +4,8 @@ import {z,ZodError} from 'zod';
 import {requireAdmin} from '@/lib/auth';
 import {db} from '@/lib/db';
 import {assertActiveBankAdmin} from '@/lib/platform-bank';
+import {authFailureStatus} from '@/lib/auth';
+import {isMissingDatabaseTable} from '@/lib/prisma-capabilities';
 
 const actionSchema=z.object({
 	id:z.string().min(1).max(64),
@@ -22,7 +24,10 @@ export async function GET(){
 		});
 		return NextResponse.json({reviews},{headers:{'Cache-Control':'private, no-store'}});
 	}catch(error){
-		return NextResponse.json({error:error instanceof Error&&error.message==='UNAUTHORIZED'?'Unauthorized':'Forbidden'},{status:error instanceof Error&&error.message==='UNAUTHORIZED'?401:403});
+		const status=authFailureStatus(error);
+		if(status)return NextResponse.json({error:status===401?'Unauthorized':'Forbidden'},{status});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Banking reviews are unavailable until the database migration is applied.'},{status:503});
+		return NextResponse.json({error:'Banking review data is temporarily unavailable.'},{status:503});
 	}
 }
 
@@ -47,6 +52,7 @@ export async function PATCH(request:Request){
 		if(error instanceof Error&&error.message==='ADMIN_ACCOUNT_REQUIRED')return NextResponse.json({error:'An active administrator account is required.'},{status:403});
 		if(error instanceof Error&&error.message==='BANKING_REVIEW_NOT_FOUND')return NextResponse.json({error:'Review not found.'},{status:404});
 		if(error instanceof Error&&error.message==='BANKING_REVIEW_FINAL')return NextResponse.json({error:'This review is already final.'},{status:409});
+		if(isMissingDatabaseTable(error))return NextResponse.json({error:'Banking reviews are unavailable until the database migration is applied.'},{status:503});
 		return NextResponse.json({error:'Unable to update the banking review.'},{status:503});
 	}
 }

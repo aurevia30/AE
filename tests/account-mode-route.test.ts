@@ -69,6 +69,16 @@ describe('account mode changes',()=>{
 		expect(mocks.transaction).not.toHaveBeenCalled();
 	});
 
+	it('does not allow administrator accounts to switch customer account modes',async()=>{
+		mocks.findUniqueOrThrow.mockResolvedValue({accountMode:'DEMO',status:'ACTIVE',role:'ADMIN'});
+
+		const response=await PATCH(request('REAL'));
+
+		expect(response.status).toBe(403);
+		expect(mocks.initializePaperAccount).not.toHaveBeenCalled();
+		expect(mocks.userUpdate).not.toHaveBeenCalled();
+	});
+
 	it('retries a transient serialization conflict without duplicating the mode change',async()=>{
 		mocks.transaction
 			.mockRejectedValueOnce({code:'P2034'})

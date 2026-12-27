@@ -2,6 +2,7 @@ import type {ReactNode} from 'react';
 import {cookies,headers} from 'next/headers';
 import Script from 'next/script';
 import './globals.css';
+import './aurevia-app.css';
 import './kyc-camera.css';
 import './status-notice.css';
 import './policy-consent.css';
@@ -29,11 +30,11 @@ import {isTheme,type Theme} from '@/lib/theme';
 import {currencyForCountry,isDisplayCurrency,isDisplayCurrencyMode} from '@/lib/display-currency';
 
 export const metadata={
-  title:'Aurevia Exchange',
-  description:'Aurevia Exchange — a secure, account-first digital markets platform',
+  title:'Aurevia',
+  description:'Aurevia — secure banking and digital markets.',
   manifest:'/manifest.webmanifest',
-  applicationName:'Aurevia Exchange',
-  appleWebApp:{capable:true,title:'Aurevia Exchange',statusBarStyle:'black-translucent'},
+  applicationName:'Aurevia',
+  appleWebApp:{capable:true,title:'Aurevia',statusBarStyle:'black-translucent'},
   formatDetection:{telephone:false,email:false,address:false},
   icons:[
     {rel:'icon',url:'/icons/icon-192.png',sizes:'192x192',type:'image/png'},

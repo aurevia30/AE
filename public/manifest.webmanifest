@@ -1,5 +1,5 @@
 {
-  "name": "Aurevia Exchange",
+  "name": "Aurevia",
   "short_name": "Aurevia",
   "description": "Aurevia Exchange — your secure digital markets workspace.",
   "id": "/",
@@ -8,7 +8,13 @@
   "display": "standalone",
   "background_color": "#07110D",
   "theme_color": "#07110D",
+  "orientation": "any",
   "categories": ["finance", "business", "productivity"],
+  "shortcuts": [
+    {"name":"Dashboard","short_name":"Dashboard","url":"/dashboard","icons":[{"src":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}]},
+    {"name":"Markets","short_name":"Markets","url":"/markets","icons":[{"src":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}]},
+    {"name":"Wallet","short_name":"Wallet","url":"/wallet","icons":[{"src":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}]}
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

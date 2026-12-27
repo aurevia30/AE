@@ -430,11 +430,25 @@ export async function getConfiguredMarketQuote(
 		(adapter.quoteCategories??adapter.categories).includes(asset.type)&&adapter.getQuote,
 	).sort((left,right)=>{
 		const priority:ProviderId[]=asset.type==='STOCK'
-			?['alpaca','twelveData','finnhub','tiingo','alphaVantage','massive','binance','yahoo','fmp']
+			?['twelveData','alpaca','finnhub','tiingo','alphaVantage','massive','binance','yahoo','fmp']
 			:['twelveData','alpaca','finnhub','alphaVantage','massive','binance','yahoo','tiingo','fmp'];
 		return priority.indexOf(left.id)-priority.indexOf(right.id);
 	});
 	if(!candidates.length)return null;
+	if(keys.twelveDataApiKey&&(process.env.NODE_ENV!=='production'||keys.productionLicenseConfirmed)){
+		const tick=getLatestTwelveDataPrice(asset);
+		if(tick&&Date.now()-Date.parse(tick.updatedAt)<=maximumQuoteAgeMs&&(!options.requireExecutable||
+			typeof tick.bid==='number'&&tick.bid>0&&typeof tick.ask==='number'&&tick.ask>=tick.bid)){
+			const quote:MarketQuote={
+			asset,price:tick.price,bid:tick.bid,ask:tick.ask,change:0,changePercent:0,changeKnown:false,
+			marketStatus:'UNKNOWN',previousClose:null,open:null,volume:tick.volume,dayLow:null,dayHigh:null,
+			fiftyTwoWeekLow:null,fiftyTwoWeekHigh:null,updatedAt:tick.updatedAt,isStale:false,
+			sparkline:[],source:tick.source,
+			};
+			recordQuoteObservation(asset,quote);
+			return quote;
+		}
+	}
 	if(keys.alpacaApiKey&&keys.alpacaApiSecret){
 		const tick=getLatestAlpacaPrice(asset);
 		if(tick&&(!options.requireExecutable||tick.bid>0&&tick.ask>=tick.bid&&
@@ -446,20 +460,6 @@ export async function getConfiguredMarketQuote(
 				marketStatus:'UNKNOWN',previousClose:null,open:null,volume:null,dayLow:null,dayHigh:null,
 				fiftyTwoWeekLow:null,fiftyTwoWeekHigh:null,updatedAt:tick.updatedAt,isStale:false,
 				sparkline:[],source:tick.source,
-			};
-			recordQuoteObservation(asset,quote);
-			return quote;
-		}
-	}
-	if(keys.twelveDataApiKey&&(process.env.NODE_ENV!=='production'||keys.productionLicenseConfirmed)){
-		const tick=getLatestTwelveDataPrice(asset);
-		if(tick&&Date.now()-Date.parse(tick.updatedAt)<=maximumQuoteAgeMs&&(!options.requireExecutable||
-			typeof tick.bid==='number'&&tick.bid>0&&typeof tick.ask==='number'&&tick.ask>=tick.bid)){
-			const quote:MarketQuote={
-			asset,price:tick.price,bid:tick.bid,ask:tick.ask,change:0,changePercent:0,changeKnown:false,
-			marketStatus:'UNKNOWN',previousClose:null,open:null,volume:tick.volume,dayLow:null,dayHigh:null,
-			fiftyTwoWeekLow:null,fiftyTwoWeekHigh:null,updatedAt:tick.updatedAt,isStale:false,
-			sparkline:[],source:tick.source,
 			};
 			recordQuoteObservation(asset,quote);
 			return quote;

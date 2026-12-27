@@ -99,6 +99,25 @@ describe('portfolio route provider valuation',()=>{
 		expect(mocks.positionFindMany).not.toHaveBeenCalled();
 	});
 
+	it('loads only the active DEMO ledger and portfolio records',async()=>{
+		mocks.userFindUnique.mockResolvedValue({accountMode:AccountMode.DEMO,status:'ACTIVE'});
+		mocks.accountFindUnique.mockResolvedValue({id:'demo-usd',startingBalance:new Prisma.Decimal(5000)});
+
+		const response=await GET(portfolioRequest(AccountMode.DEMO));
+		const result=await response.json();
+
+		expect(response.status).toBe(200);
+		expect(result.accountMode).toBe(AccountMode.DEMO);
+		expect(mocks.accountFindUnique).toHaveBeenCalledWith(expect.objectContaining({
+			where:{code:'USER:user-1:DEMO:USD'},
+		}));
+		expect(mocks.positionFindMany).toHaveBeenCalledWith(expect.objectContaining({
+			where:{userId:'user-1',accountMode:AccountMode.DEMO,status:'OPEN'},
+		}));
+		expect(mocks.investmentFindMany).not.toHaveBeenCalled();
+		expect(mocks.fundingFindMany).not.toHaveBeenCalled();
+	});
+
 	it('includes ledger-backed positions in portfolio value without changing wallet cash',async()=>{
 		mocks.positionFindMany.mockResolvedValue([paperPosition(new Date(Date.now()-120_000))]);
 

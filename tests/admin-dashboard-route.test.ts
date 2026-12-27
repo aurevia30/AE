@@ -91,4 +91,16 @@ describe('admin dashboard overview metrics',()=>{
 		expect(mocks.queryRaw).not.toHaveBeenCalled();
 		expect(mocks.orderCount).not.toHaveBeenCalled();
 	});
+
+	it('keeps unrelated dashboard metrics available when the optional wallet-operation table is missing',async()=>{
+		mocks.walletOperationCount.mockRejectedValue(Object.assign(new Error('table missing'),{code:'P2021'}));
+
+		const response=await GET();
+		const result=await response.json();
+
+		expect(response.status).toBe(200);
+		expect(result.completedTransactions).toBeNull();
+		expect(result.walletOperationDataAvailable).toBe(false);
+		expect(result.metrics.users).toMatchObject({total:125,active:98});
+	});
 });
