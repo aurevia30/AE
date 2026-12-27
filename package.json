@@ -128,6 +128,7 @@
   "overrides": {
     "dompurify": "3.5.1",
     "minimatch": "^11.0.10",
-    "ws": "^8.23.1"
+    "ws": "^8.23.1",
+    "es-toolkit": "^1.53.1"
   }
 }

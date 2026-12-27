@@ -1,4 +1,5 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
+import {MARKET_ASSETS} from '@/lib/live-market';
 
 const mocks=vi.hoisted(()=>({
 	getConfiguration:vi.fn(),
@@ -11,15 +12,6 @@ vi.mock('@/lib/market-data-service',()=>({
 	getAdditionalMarketProviderKeys:mocks.getProviders,
 	getMarketQuoteWithFallback:mocks.getQuote,
 }));
-vi.mock('@/lib/market-catalogue',()=>({
-	getValidatedMarketCatalogue:vi.fn(async()=>({
-		assets:[
-			{id:'BTC',ticker:'BTC-USD',name:'Bitcoin USD',type:'CRYPTO',currency:'USD',supportedTimeframes:['1d'],provider:'Twelve Data'},
-			{id:'AAPL',ticker:'AAPL',name:'Apple',type:'STOCK',currency:'USD',supportedTimeframes:['1d'],provider:'Twelve Data'},
-		],
-	})),
-}));
-
 import {GET} from '@/app/api/live-markets/route';
 
 beforeEach(()=>{
@@ -41,6 +33,16 @@ describe('live-market quotes route',()=>{
 		expect(result).toMatchObject({source:'Twelve Data',marketDataStatus:'AVAILABLE'});
 		expect(result.quotes.map((quote:{asset:{id:string}})=>quote.asset.id)).toEqual(['BTC','AAPL']);
 		expect(mocks.getQuote).toHaveBeenCalledTimes(2);
+	});
+
+	it('returns quotes or explicit per-asset errors for all 41 catalogue assets',async()=>{
+		const symbols=MARKET_ASSETS.map(asset=>asset.id).join(',');
+		const response=await GET(new Request(`https://aurevia.test/api/live-markets?symbols=${symbols}`));
+		const result=await response.json();
+
+		expect(result.quotes).toHaveLength(41);
+		expect(result.quotes.map((quote:{asset:{id:string}})=>quote.asset.id)).toEqual(MARKET_ASSETS.map(asset=>asset.id));
+		expect(mocks.getQuote).toHaveBeenCalledTimes(41);
 	});
 
 	it('returns unavailable only when no requested symbols are supported',async()=>{

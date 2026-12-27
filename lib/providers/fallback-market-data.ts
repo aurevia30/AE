@@ -1,4 +1,5 @@
 import type {LiveMarketAsset,MarketCandle,MarketQuote} from '@/lib/live-market';
+import {resolveMarketSymbol} from '@/lib/market-resolver';
 import {MarketProviderHttpError,candlesFromRows,finiteNumber,normalizedTimestamp,requestMarketProviderJson} from './market-data-http';
 
 type ProviderOptions={apiKey:string;fetcher?:typeof fetch};
@@ -15,18 +16,6 @@ type QuoteFields={
 	timestamp:unknown;
 };
 
-const fmpIndexSymbols:Record<string,string>={
-	DJI:'^DJI',SPX:'^GSPC',NASDAQ:'^IXIC',SP100:'^OEX',NDX:'^NDX',
-	DAX:'^GDAXI',IBEX:'^IBEX',NIKKEI:'^N225',
-};
-const massiveIndexSymbols:Record<string,string>={
-	DJI:'I:DJI',SPX:'I:SPX',NASDAQ:'I:COMP',SP100:'I:OEX',NDX:'I:NDX',
-};
-const massiveCryptoSymbols:Record<string,string>={
-	BTC:'X:BTC-USD',ETH:'X:ETH-USD',SOL:'X:SOL-USD',XRP:'X:XRP-USD',DOGE:'X:DOGE-USD',
-	ADA:'X:ADA-USD',AVAX:'X:AVAX-USD',LINK:'X:LINK-USD',LTC:'X:LTC-USD',DOT:'X:DOT-USD',
-	BNB:'X:BNB-USD',SHIB:'X:SHIB-USD',
-};
 const massiveIntervals:Record<string,{multiplier:number;timespan:string}>={
 	'1m':{multiplier:1,timespan:'minute'},'3m':{multiplier:3,timespan:'minute'},
 	'5m':{multiplier:5,timespan:'minute'},'15m':{multiplier:15,timespan:'minute'},
@@ -36,14 +25,7 @@ const massiveIntervals:Record<string,{multiplier:number;timespan:string}>={
 };
 
 function massiveTicker(asset:LiveMarketAsset){
-	if(asset.type==='STOCK'&&/^[A-Z][A-Z0-9.-]{0,14}$/i.test(asset.ticker))return asset.ticker.toUpperCase();
-	if(asset.type==='INDEX')return massiveIndexSymbols[asset.id.toUpperCase()];
-	if(asset.type==='CRYPTO'&&asset.currency==='USD')return massiveCryptoSymbols[asset.id.toUpperCase()];
-	if(asset.type==='FOREX'){
-		const pair=asset.ticker.toUpperCase().replace(/=X$/,'').replace(/[^A-Z]/g,'');
-		if(/^[A-Z]{6}$/.test(pair))return `C:${pair}`;
-	}
-	return undefined;
+	return resolveMarketSymbol(asset,'massive');
 }
 
 export function supportsMassiveHistoryAsset(asset:LiveMarketAsset){
@@ -304,7 +286,11 @@ export class FinancialModelingPrepMarketProvider{
 		url.search=new URLSearchParams({...parameters,apikey:this.options.apiKey}).toString();
 		return requestMarketProviderJson(this.name,url.toString(),this.options.fetcher);
 	}
-	private symbol(asset:LiveMarketAsset){return asset.type==='INDEX'?fmpIndexSymbols[asset.id]||asset.ticker:asset.ticker}
+	private symbol(asset:LiveMarketAsset){
+		const symbol=resolveMarketSymbol(asset,'fmp');
+		if(!symbol)throw new Error('Financial Modeling Prep does not support this instrument.');
+		return symbol;
+	}
 	async search(query:string,limit:number){
 		const normalizedQuery=query.trim();
 		if(!normalizedQuery)throw new Error('Financial Modeling Prep symbol search requires a query.');

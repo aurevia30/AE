@@ -34,7 +34,8 @@ vi.mock('@/lib/market-data-service',()=>({
 }));
 
 import {placeOrder,placeRealOrder,resolveDemoExecutionQuote,resolveExecutionQuote} from '@/lib/orders';
-import {getMarketAsset,MarketDataError} from '@/lib/live-market';
+import {MARKET_ASSETS,getMarketAsset,MarketDataError} from '@/lib/live-market';
+import {getMarketInstrumentConfiguration} from '@/lib/market-instrument';
 
 const Decimal=Prisma.Decimal;
 const instrument=(overrides:Record<string,unknown>={})=>({
@@ -227,6 +228,18 @@ describe('REAL internal wallet-funded order placement',()=>{
 		}),'demo-external-quote-order-001');
 		expect(order).toMatchObject({id:'order-1',status:OrderStatus.OPEN});
 		expect(mocks.createOrder).toHaveBeenCalledOnce();
+	});
+
+	it('routes all approved instruments through DEMO and REAL external-quote resolution',async()=>{
+		mocks.marketQuote.mockImplementation(async asset=>providerQuote({asset}));
+
+		for(const asset of MARKET_ASSETS){
+			const symbol=getMarketInstrumentConfiguration(asset).symbol;
+			expect(await resolveDemoExecutionQuote(symbol)).toMatchObject({source:'Twelve Data'});
+			expect(await resolveExecutionQuote(symbol)).toMatchObject({source:'Twelve Data'});
+		}
+
+		expect(mocks.marketQuote).toHaveBeenCalledTimes(MARKET_ASSETS.length*2);
 	});
 
 	it('fails closed for DEMO execution when external quotes are unavailable',async()=>{

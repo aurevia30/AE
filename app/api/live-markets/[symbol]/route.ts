@@ -16,7 +16,7 @@ export async function GET(request:Request,{params}:{params:Promise<{symbol:strin
   try{
     const config=getServerConfiguration();
     const history=await getMarketHistoryWithFallback(asset,requested as TimeframeId,getAdditionalMarketProviderKeys(config.marketData));
-    if(!history.candles.length||!isExternalMarketDataSource(history.source)||history.source==='Aurevia Internal'||history.isStale){
+    if(!history.candles.length||!isExternalMarketDataSource(history.source)||history.source==='Aurevia Internal'){
       throw new MarketDataError('External historical candles are unavailable.',503);
     }
     return NextResponse.json(history,{headers:{

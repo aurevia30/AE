@@ -60,6 +60,15 @@ describe('account mode changes',()=>{
 		expect(mocks.userUpdate).toHaveBeenCalledWith(expect.objectContaining({data:{accountMode:'DEMO'}}));
 	});
 
+	it('rejects unauthenticated account-mode changes before opening a transaction',async()=>{
+		mocks.requireUser.mockRejectedValue(new Error('UNAUTHORIZED'));
+
+		const response=await PATCH(request('REAL'));
+
+		expect(response.status).toBe(401);
+		expect(mocks.transaction).not.toHaveBeenCalled();
+	});
+
 	it('retries a transient serialization conflict without duplicating the mode change',async()=>{
 		mocks.transaction
 			.mockRejectedValueOnce({code:'P2034'})

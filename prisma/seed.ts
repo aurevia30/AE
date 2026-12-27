@@ -1,5 +1,7 @@
 import {PrismaClient,Role,UserStatus} from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import {MARKET_ASSETS} from '../lib/live-market';
+import {getMarketInstrumentConfiguration} from '../lib/market-instrument';
 const db=new PrismaClient();
 async function main(){
  const email=process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -19,7 +21,11 @@ async function main(){
   :existingAdmin
    ?await db.user.update({where:{id:existingAdmin.id},data:{email,passwordHash:hash,status:UserStatus.ACTIVE,name:username}})
    :await db.user.create({data:{email,passwordHash:hash,name:username,role:Role.ADMIN,status:UserStatus.ACTIVE}});
- for(const i of [{symbol:'AUR/USD',name:'Aurevia Dollar',baseAsset:'AUR',quoteAsset:'USD',price:100},{symbol:'BTC/USD',name:'Bitcoin / USD',baseAsset:'BTC',quoteAsset:'USD',price:92500},{symbol:'ETH/USD',name:'Ethereum / USD',baseAsset:'ETH',quoteAsset:'USD',price:3200},{symbol:'EUR/USD',name:'Euro / US Dollar',baseAsset:'EUR',quoteAsset:'USD',price:1.08},{symbol:'NVDA',name:'NVIDIA Corporation',baseAsset:'NVDA',quoteAsset:'USD',price:140},{symbol:'XAU/USD',name:'Gold / US Dollar',baseAsset:'XAU',quoteAsset:'USD',price:2650}]) await db.instrument.upsert({where:{symbol:i.symbol},update:{},create:i});
+ for(const i of [{symbol:'AUR/USD',name:'Aurevia Dollar',baseAsset:'AUR',quoteAsset:'USD',price:100},{symbol:'BTC/USD',name:'Bitcoin / USD',baseAsset:'BTC',quoteAsset:'USD',price:0},{symbol:'ETH/USD',name:'Ethereum / USD',baseAsset:'ETH',quoteAsset:'USD',price:0},{symbol:'EUR/USD',name:'Euro / US Dollar',baseAsset:'EUR',quoteAsset:'USD',price:0},{symbol:'NVDA',name:'NVIDIA Corporation',baseAsset:'NVDA',quoteAsset:'USD',price:0},{symbol:'XAU/USD',name:'Gold / US Dollar',baseAsset:'XAU',quoteAsset:'USD',price:2650}]) await db.instrument.upsert({where:{symbol:i.symbol},update:{},create:i});
+ for(const asset of MARKET_ASSETS){
+  const instrument=getMarketInstrumentConfiguration(asset);
+  await db.instrument.upsert({where:{symbol:instrument.symbol},update:{enabled:true},create:instrument});
+ }
  await db.systemSetting.upsert({where:{key:'defaultLeverage'},update:{value:'1'},create:{key:'defaultLeverage',value:'1'}});
  const clientStoryDrafts=[
   {id:'draft-rodriguez-felix',displayName:'Rodriguez Felix',cityOrRegion:'New York',country:'USA',quote:"I'm so happy to be an investor here with your platform.\nNow I've successfully gotten the apartment of my choice with the help of your great platform.\nI wasn't expecting to come across a legit platform like yours, with the experience I have trading with your company you guys are perfect real and legit and also your investment are perfect, safe and secure.\nI'm so happy to be here and same time sharing my testimony with Aurevia Investment Plc."},

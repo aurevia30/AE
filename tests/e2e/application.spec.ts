@@ -20,22 +20,7 @@ import {getCurrentLegalDocuments} from '../../lib/legal-acceptance';
 import {adminRoutes,authenticatedRoutes,concreteRoutePath,themes} from './theme-route-inventory';
 import {createManualReviewAssessment,kycConsentVersion,kycRegistryVersion} from '../../lib/kyc-verification';
 import {AUTH_SESSION_MAX_AGE_SECONDS} from '../../lib/auth-session';
-
-const viewports=[
-	{width:320,height:568},
-	{width:375,height:667},
-	{width:390,height:844},
-	{width:430,height:932},
-	{width:360,height:800},
-	{width:393,height:873},
-	{width:412,height:915},
-	{width:768,height:1024},
-	{width:1024,height:768},
-	{width:1366,height:768},
-	{width:1440,height:900},
-	{width:1920,height:1080},
-	{width:2560,height:1440},
-];
+import {responsiveViewports} from './responsive-viewports';
 
 const appOrigin=process.env.AUREVIA_E2E_APP_URL||'http://127.0.0.1:4310';
 
@@ -1091,6 +1076,11 @@ test('dashboard loading surface follows the active theme on mobile',async({page}
 	await page.context().addCookies([{name:'aurevia-anonymous-theme',value:'premium-dashboard',url:appOrigin}]);
 	await loginAs(page,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
 	await page.setViewportSize({width:390,height:844});
+	await page.evaluate(()=>{
+		for(const key of Object.keys(sessionStorage)){
+			if(key.startsWith('aurevia-dashboard-snapshot:'))sessionStorage.removeItem(key);
+		}
+	});
 	let releaseOverview!:()=>void;
 	const overviewGate=new Promise<void>(resolve=>{releaseOverview=resolve});
 	await page.route('**/api/dashboard/overview',async route=>{
@@ -1123,7 +1113,7 @@ test('authenticated bottom navigation stays fixed across viewports and More dest
 	await loginAs(page,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
 	const navigation=page.getByRole('navigation',{name:'Primary account navigation'});
 	const moreButton=navigation.getByRole('button',{name:'More navigation'});
-	for(const viewport of [{width:320,height:800},{width:390,height:844},{width:768,height:1024}]){
+	for(const viewport of responsiveViewports.filter(({width})=>width<=430)){
 		await page.setViewportSize(viewport);
 		await page.goto('/dashboard');
 		await expect(navigation).toBeVisible();
@@ -1235,7 +1225,10 @@ test('authenticated home market uses REAL provider candles and keeps account nav
 	await expect(page.locator('.user-topbar-identity')).toHaveCount(0);
 	await expect(page.getByRole('region',{name:'Interactive live market candlestick and volume chart'})).toBeVisible();
 	const timeframeControls=page.getByRole('group',{name:'Chart timeframe'});
-	await expect(timeframeControls.getByRole('button')).toHaveCount(8);
+	await expect(timeframeControls.getByRole('button')).toHaveCount(9);
+	for(const timeframe of ['1m','5m','15m','30m','1H','4H','1D','1W','1M']){
+		await expect(timeframeControls.getByRole('button',{name:timeframe,exact:true})).toBeVisible();
+	}
 	await expect(timeframeControls.getByRole('button',{name:'1D'})).toBeVisible();
 	await expect(timeframeControls.getByRole('button',{name:'1m'})).toHaveAttribute('aria-pressed','true');
 	await expect(page.getByRole('group',{name:'Chart style'})).toHaveCount(0);
@@ -2036,8 +2029,9 @@ test('authenticated mobile dashboard keeps navigation clear and restores its ses
 	await page.setViewportSize({width:390,height:844});
 	await loginAs(page,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
 
-	for(const viewport of [{width:390,height:844,label:'iPhone-sized'},{width:412,height:915,label:'Android-sized'}]){
-		await page.setViewportSize({width:viewport.width,height:viewport.height});
+	for(const viewport of responsiveViewports.filter(({width})=>width<=430)){
+		const label=`${viewport.width}px mobile`;
+		await page.setViewportSize(viewport);
 		await page.goto('/dashboard');
 		await expect(page.getByRole('heading',{name:'My assets'})).toBeVisible();
 		await expect(page.getByRole('navigation',{name:'Primary account navigation'})).toBeVisible();
@@ -2067,9 +2061,9 @@ test('authenticated mobile dashboard keeps navigation clear and restores its ses
 				support:bounds(support).toJSON(),
 			};
 		});
-		expect(layout,`${viewport.label} shell elements`).not.toBeNull();
+		expect(layout,`${label} shell elements`).not.toBeNull();
 		if(!layout)throw new Error('Authenticated mobile shell is missing required layout elements.');
-		expect(layout.documentWidth,`${viewport.label} horizontal overflow`).toBeLessThanOrEqual(layout.viewportWidth);
+		expect(layout.documentWidth,`${label} horizontal overflow`).toBeLessThanOrEqual(layout.viewportWidth);
 		expect(layout.ticker.left).toBeGreaterThanOrEqual(0);
 		expect(layout.ticker.right).toBeLessThanOrEqual(layout.viewportWidth+1);
 		expect(layout.ticker.bottom).toBeLessThanOrEqual(layout.headerBottom);
@@ -2082,11 +2076,11 @@ test('authenticated mobile dashboard keeps navigation clear and restores its ses
 		expect(layout.navigation.bottom).toBeLessThanOrEqual(viewport.height);
 		expect(layout.mainPaddingBottom).toBeGreaterThan(layout.navigation.height);
 		for(const [index,item] of layout.navigationItems.entries()){
-			expect(item.left,`${viewport.label} navigation item ${index} left edge`).toBeGreaterThanOrEqual(layout.navigation.left);
-			expect(item.right,`${viewport.label} navigation item ${index} right edge`).toBeLessThanOrEqual(layout.navigation.right);
+			expect(item.left,`${label} navigation item ${index} left edge`).toBeGreaterThanOrEqual(layout.navigation.left);
+			expect(item.right,`${label} navigation item ${index} right edge`).toBeLessThanOrEqual(layout.navigation.right);
 		}
 		expect(layout.support.right).toBeLessThanOrEqual(layout.viewportWidth);
-		expect(layout.support.bottom,`${viewport.label} support dock overlaps bottom navigation`).toBeLessThanOrEqual(layout.navigation.top-8);
+		expect(layout.support.bottom,`${label} support dock overlaps bottom navigation`).toBeLessThanOrEqual(layout.navigation.top-8);
 		const lastContentBottom=await page.evaluate(()=>new Promise<number>(resolve=>{
 			window.scrollTo(0,document.documentElement.scrollHeight);
 			window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
@@ -2099,7 +2093,7 @@ test('authenticated mobile dashboard keeps navigation clear and restores its ses
 				resolve(Math.max(...content.map(element=>element.getBoundingClientRect().bottom)));
 			}));
 		}));
-		expect(lastContentBottom,`${viewport.label} dashboard content obscured by bottom navigation`).toBeLessThanOrEqual(layout.navigation.top-8);
+		expect(lastContentBottom,`${label} dashboard content obscured by bottom navigation`).toBeLessThanOrEqual(layout.navigation.top-8);
 
 		const bottomNavigation=page.getByRole('navigation',{name:'Primary account navigation'});
 		await bottomNavigation.getByRole('link',{name:'Markets',exact:true}).click();
@@ -2166,7 +2160,7 @@ test('multiple sessions can be reviewed and other sessions revoked server-side',
 	}finally{await otherContext.close();}
 });
 
-for(const viewport of viewports){
+for(const viewport of responsiveViewports){
 	test(`authenticated routes render without horizontal overflow at ${viewport.width}x${viewport.height}`,async({page})=>{
 		test.setTimeout(300_000);
 		await page.setViewportSize(viewport);
@@ -2576,6 +2570,39 @@ test('dashboard layout preferences synchronize across authenticated devices',asy
 		await expectNoHorizontalOverflow(otherPage);
 	}finally{
 		await otherDevice.close();
+	}
+});
+
+test('concurrent account-mode requests leave one persisted account context without mixing reads',async({page})=>{
+	await loginAs(page,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
+	const user=await db.user.findUniqueOrThrow({where:{email:fixture('USER_EMAIL')},select:{id:true}});
+	const responses=await Promise.all([
+		page.request.patch('/api/account/mode',{data:{accountMode:'REAL'}}),
+		page.request.patch('/api/account/mode',{data:{accountMode:'DEMO'}}),
+	]);
+	const statuses=responses.map(response=>response.status());
+	expect(statuses.every(status=>status===200||status===409)).toBe(true);
+	expect(statuses).toContain(200);
+
+	const persisted=await db.user.findUniqueOrThrow({where:{id:user.id},select:{accountMode:true}});
+	const activeMode=persisted.accountMode;
+	const staleMode=activeMode==='DEMO'?'REAL':'DEMO';
+	await page.reload();
+	const mode=page.locator('.user-mode-control');
+	await expect(mode.getByRole('button',{name:activeMode==='DEMO'?'Demo':'Real',exact:true})).toHaveAttribute('aria-pressed','true');
+
+	const [walletResponse,portfolioResponse,ordersResponse,positionsResponse]=await Promise.all([
+		page.request.get(`/api/wallet?accountMode=${activeMode}`),
+		page.request.get(`/api/portfolio?accountMode=${activeMode}`),
+		page.request.get(`/api/orders?accountMode=${activeMode}`),
+		page.request.get(`/api/positions?accountMode=${activeMode}`),
+	]);
+	for(const response of [walletResponse,portfolioResponse,ordersResponse,positionsResponse])expect(response.status()).toBe(200);
+	expect((await walletResponse.json()).accountMode).toBe(activeMode);
+	expect((await portfolioResponse.json()).accountMode).toBe(activeMode);
+	for(const endpoint of ['/api/wallet','/api/portfolio','/api/orders','/api/positions']){
+		const response=await page.request.get(`${endpoint}?accountMode=${staleMode}`);
+		expect(response.status(),`${endpoint} must reject stale ${staleMode} data`).toBe(409);
 	}
 });
 
@@ -3982,7 +4009,7 @@ test('representative authenticated and administrator screenshots stay contained'
 	}
 });
 
-for(const viewport of viewports){
+for(const viewport of responsiveViewports){
 	test(`admin routes render the desktop layout at ${viewport.width}px`,async({page})=>{
 		test.setTimeout(300_000);
 		await page.setViewportSize(viewport);
@@ -4041,6 +4068,37 @@ test('admin pages require an administrator session before rendering',async({page
 	await loginAs(page,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
 	const userResponse=await page.request.get('/admin/cards',{maxRedirects:0});
 	expect([302,307]).toContain(userResponse.status());
+});
+
+test('authenticated and admin workspaces stay centered on ultrawide screens',async({browser})=>{
+	const viewport={width:2560,height:1440};
+	const userContext=await browser.newContext({viewport,reducedMotion:'reduce'});
+	const userPage=await userContext.newPage();
+	try{
+		await loginAs(userPage,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
+		await userPage.goto('/settings');
+		const userBounds=await userPage.locator('main.account-page').boundingBox();
+		expect(userBounds).not.toBeNull();
+		expect(userBounds!.width).toBe(1440);
+		expect(userBounds!.x+userBounds!.width/2).toBe((viewport.width)/2);
+	}finally{
+		await userContext.close();
+	}
+
+	const adminContext=await browser.newContext({viewport,reducedMotion:'reduce'});
+	const adminPage=await adminContext.newPage();
+	try{
+		await loginAs(adminPage,fixture('ADMIN_EMAIL'),fixture('ADMIN_PASSWORD'));
+		await adminPage.goto('/admin/users');
+		const adminBounds=await adminPage.locator('main').boundingBox();
+		expect(adminBounds).not.toBeNull();
+		expect(adminBounds!.width).toBeLessThanOrEqual(1580);
+		expect(adminBounds!.x).toBeGreaterThanOrEqual(258);
+		expect(adminBounds!.x+adminBounds!.width).toBeLessThan(viewport.width);
+		expect(adminBounds!.x+adminBounds!.width/2).toBe((258+viewport.width-40)/2);
+	}finally{
+		await adminContext.close();
+	}
 });
 
 for(const width of [375,414]){

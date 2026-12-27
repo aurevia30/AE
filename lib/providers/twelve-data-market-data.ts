@@ -1,4 +1,5 @@
 import type {LiveMarketAsset,MarketCandle,MarketQuote} from '@/lib/live-market';
+import {resolveMarketSymbol} from '@/lib/market-resolver';
 import {candlesFromRows,finiteNumber,requestMarketProviderJson} from './market-data-http';
 
 export type TwelveDataIndicator='rsi'|'ema'|'macd';
@@ -11,9 +12,9 @@ const intervalMap:Record<string,string>={
 };
 
 function symbolFor(asset:LiveMarketAsset){
-	if(asset.type==='FOREX')return asset.ticker.replace(/=X$/,'').replace(/^(.{3})(.{3})$/,'$1/$2');
-	if(asset.type==='CRYPTO')return asset.ticker.replace('-','/');
-	return asset.ticker;
+	const symbol=resolveMarketSymbol(asset,'twelveData');
+	if(!symbol)throw new Error('Twelve Data does not support this instrument.');
+	return symbol;
 }
 
 function timestampFromQuote(data:Record<string,unknown>){

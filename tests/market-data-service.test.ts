@@ -20,7 +20,7 @@ vi.mock('@/lib/free-market-quotes',()=>({
 	getFreeMarketHistory:mocks.getFreeHistory,
 	getFreeMarketCryptoHistory:mocks.getFreeCryptoHistory,
 }));
-import {AVAILABLE_MARKET_ASSETS,DEFAULT_WATCHLIST,MarketDataError,getMarketAssetForTradingSymbol,isExternalMarketDataSource,isMarketExecutionQuoteSource,isRealOrderQuoteSource} from '@/lib/live-market';
+import {AVAILABLE_MARKET_ASSETS,DEFAULT_WATCHLIST,MARKET_ASSETS,MarketDataError,getMarketAssetForTradingSymbol,isExternalMarketDataSource,isMarketExecutionQuoteSource,isRealOrderQuoteSource} from '@/lib/live-market';
 import {getMarketHistoryWithFallback,getMarketIndicator,getMarketQuoteWithFallback,searchMarketSymbols} from '@/lib/market-data-service';
 
 const asset={id:'AAPL',ticker:'AAPL',name:'Apple Inc.',type:'STOCK' as const,currency:'USD'};
@@ -189,7 +189,7 @@ describe('market-data service provider boundaries',()=>{
 			candles:[expect.objectContaining({close:200})],
 		});
 		await expect(searchMarketSymbols('Apple',10,providers)).resolves.toEqual({
-			results:[{symbol:'AAPL',name:'Apple Inc.'}],source:'Twelve Data',
+			results:[{symbol:'AAPL',name:'Apple Inc.',type:'STOCK',currency:'USD'}],source:'Twelve Data',
 		});
 		await expect(getMarketIndicator('AAPL','rsi','1d',50,providers)).resolves.toMatchObject({values:[expect.objectContaining({rsi:'55.3'})]});
 	});
@@ -201,6 +201,26 @@ describe('market-data service provider boundaries',()=>{
 			source:'Aurevia Internal',results:[expect.objectContaining({symbol:'AAPL',name:'Apple Inc.'})],
 		});
 		await expect(getMarketIndicator('AAPL','ema','1d',5,providers)).rejects.toBeInstanceOf(MarketDataError);
+	});
+
+	it.each(MARKET_ASSETS)('keeps $id discoverable when provider search omits it',async asset=>{
+		mocks.getSearch.mockResolvedValue({results:[],source:'Twelve Data'});
+
+		await expect(searchMarketSymbols(asset.id,10,providers)).resolves.toMatchObject({
+			source:'Aurevia Internal',
+			results:expect.arrayContaining([expect.objectContaining({symbol:asset.ticker,name:asset.name})]),
+		});
+	});
+
+	it('does not surface unregistered provider search results',async()=>{
+		mocks.getSearch.mockResolvedValue({results:[
+			{symbol:'MERV',name:'Unapproved instrument'},
+			{symbol:'UNKNOWN',name:'Unknown instrument'},
+		],source:'Twelve Data'});
+
+		await expect(searchMarketSymbols('MERV',10,providers)).resolves.toEqual({
+			results:[],source:'Aurevia Internal',
+		});
 	});
 
 	it('rejects missing authoritative history instead of substituting free or generated candles',async()=>{

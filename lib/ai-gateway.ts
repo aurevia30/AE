@@ -29,7 +29,7 @@ type ProviderModel={id:string;free:boolean};
 type ProviderResponse={content:string;model:string;usage:AiUsage};
 
 export class AiGatewayError extends Error{
-	constructor(message:string,readonly code:'NOT_CONFIGURED'|'NO_FREE_MODEL'|'RATE_LIMITED'|'PROVIDER_UNAVAILABLE'|'INVALID_RESPONSE',readonly status=503){super(message);this.name='AiGatewayError';}
+	constructor(message:string,readonly code:'NOT_CONFIGURED'|'NO_FREE_MODEL'|'RATE_LIMITED'|'PROVIDER_UNAVAILABLE'|'INVALID_RESPONSE',readonly status=503,readonly providerStatus?:number){super(message);this.name='AiGatewayError';}
 }
 
 function providerKey(provider:AiProvider){
@@ -83,8 +83,8 @@ function usageFrom(value:unknown):AiUsage{
 
 async function responseJson(response:Response,provider:AiProvider){
 	if(!response.ok){
-		if(response.status===429)throw new AiGatewayError('The selected AI provider is rate limited.','RATE_LIMITED',429);
-		throw new AiGatewayError(`The ${provider} provider rejected the request.`,'PROVIDER_UNAVAILABLE',response.status>=500?503:502);
+		if(response.status===429)throw new AiGatewayError('The selected AI provider is rate limited.','RATE_LIMITED',429,response.status);
+		throw new AiGatewayError(`The ${provider} provider rejected the request.`,'PROVIDER_UNAVAILABLE',response.status>=500?503:502,response.status);
 	}
 	try{return await response.json() as Record<string,unknown>}
 	catch{throw new AiGatewayError(`The ${provider} provider returned an invalid response.`,'INVALID_RESPONSE',502)}
@@ -260,7 +260,7 @@ export async function aiChat(input:unknown,optionsInput:unknown={}):Promise<AiRe
 			let result:ProviderResponse;
 			try{result=await sendRequest(provider,model,messages,options);}
 			catch(error){
-				if(!(error instanceof AiGatewayError)||error.code!=='PROVIDER_UNAVAILABLE'||error.status<500)throw error;
+				if(!(error instanceof AiGatewayError)||error.code!=='PROVIDER_UNAVAILABLE'||(error.providerStatus!==undefined&&error.providerStatus<500))throw error;
 				result=await sendRequest(provider,model,messages,options);
 			}
 			await recordUsage(provider,result.model,options.service||'unspecified',options.actorId,result.usage,Date.now()-startedAt,'SUCCEEDED');
@@ -274,10 +274,12 @@ export async function aiChat(input:unknown,optionsInput:unknown={}):Promise<AiRe
 			return aiResult;
 		}catch(error){
 			lastError=error;
-			const code=error instanceof AiGatewayError?error.code:'PROVIDER_UNAVAILABLE';
+			const code=error instanceof AiGatewayError
+				?`${error.code}${error.providerStatus?`_HTTP_${error.providerStatus}`:''}`
+				:'PROVIDER_UNAVAILABLE';
 			await recordUsage(provider,requestedModel,options.service||'unspecified',options.actorId,{promptTokens:null,completionTokens:null,totalTokens:null},Date.now()-startedAt,'FAILED',code);
-			if(code==='NOT_CONFIGURED'&&provider===primary)continue;
-			if(code==='NO_FREE_MODEL'||code==='RATE_LIMITED'||code==='PROVIDER_UNAVAILABLE')continue;
+			if(error instanceof AiGatewayError&&error.code==='NOT_CONFIGURED'&&provider===primary)continue;
+			if(error instanceof AiGatewayError&&['NO_FREE_MODEL','RATE_LIMITED','PROVIDER_UNAVAILABLE'].includes(error.code))continue;
 			throw error;
 		}
 	}

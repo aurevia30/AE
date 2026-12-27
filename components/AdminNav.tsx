@@ -140,12 +140,12 @@ export default function AdminNav(){
 		catch(error){setLoggingOut(false);console.error('Administrator sign-out failed.',{errorName:error instanceof Error?error.name:'UnknownError'})}
 	}
 
-	return <div className="admin-shell-chrome">
+	return <div className="admin-shell-chrome admin-scope">
 		{open&&<button type="button" className="admin-sidebar-backdrop" aria-label="Close admin navigation" onClick={close}/>}
 		<aside className={`admin-sidebar ${open?'is-open':''}`}>
 			<Link href="/" className="admin-brand" onClick={close}>
 				<span className="admin-brand-mark"><Image src="/aurevia-logo.png" alt="" width={34} height={34}/></span>
-				<span className="admin-brand-type"><b>AUREVIA</b><small>INVEST · ADMIN</small></span>
+				<span className="admin-brand-type"><b>AUREVIA</b><small>ADMIN</small></span>
 			</Link>
 			<nav id="admin-navigation" aria-label="Administrator navigation" className="admin-sidebar-navigation">
 				{status==='loading'?<p className="admin-nav-loading" role="status">Restoring administrator session…</p>:isAdmin?<div className="admin-command-groups">{groups.map(group=><section className="admin-command-group" key={group.title} aria-label={group.title}>
@@ -180,7 +180,10 @@ export default function AdminNav(){
 				<time className="admin-clock" dateTime={now?.toISOString()}>{now?now.toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'—'}</time>
 				<ThemeToggle/>
 				<Link href="/admin#audit" className="admin-topbar-icon" aria-label={hasUnreadActivity?'View notifications and audit activity, new activity':'View notifications and audit activity'} title="Notifications & audit"><Bell size={17}/>{hasUnreadActivity&&<span className="admin-unread-dot" aria-label="New admin activity"/>}</Link>
-				<span className="admin-topbar-profile"><ProfileAvatar className="admin-profile-avatar" size={30} alt="Administrator profile picture"/><span><b>{data?.user?.name||'Administrator'}</b><small>ADMIN</small></span></span>
+				<details className="admin-account-menu">
+					<summary className="admin-topbar-profile"><ProfileAvatar className="admin-profile-avatar" size={30} alt=""/><span><b>{data?.user?.name||'Administrator'}</b><small>ADMIN</small></span></summary>
+					<div className="admin-account-menu-panel"><Link href="/admin#settings">Account settings</Link><button type="button" disabled={!isAdmin||loggingOut} onClick={()=>void logout()}><LogOut size={14}/>{loggingOut?'Signing out…':'Sign out'}</button></div>
+				</details>
 			</div>
 		</header>
 		<GlobalMarketTicker/>

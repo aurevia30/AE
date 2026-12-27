@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {LRUCache} from 'lru-cache';
 import type {LiveMarketAsset,MarketCandle,MarketQuote,TimeframeId} from '@/lib/live-market';
 import {TIMEFRAMES} from '@/lib/live-market';
+import {resolveMarketSymbol} from '@/lib/market-resolver';
 import {TwelveDataMarketProvider} from '@/lib/providers/twelve-data-market-data';
 import type {TwelveDataIndicator} from '@/lib/providers/twelve-data-market-data';
 import {AlpacaMarketDataProvider} from '@/lib/providers/alpaca-market-data';
@@ -230,7 +231,9 @@ function adapters(keys:MarketProviderKeys):Adapter[]{
 			getHistory:async(asset:LiveMarketAsset,from:string,to:string)=>{
 				const days=(Date.parse(to)-Date.parse(from))/86_400_000;
 				const range=days<=2?'1d':days<=7?'5d':days<=35?'1mo':days<=100?'3mo':days<=400?'1y':'5y';
-				return getFreeMarketHistory(asset.ticker,range);
+				const symbol=resolveMarketSymbol(asset,'yahoo');
+				if(!symbol)throw new Error('Yahoo Finance does not support this instrument.');
+				return getFreeMarketHistory(symbol,range);
 			},
 		},
 	];

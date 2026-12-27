@@ -57,15 +57,17 @@ export async function GET(){
 		};
 
 		const [
-			totalUsers,newUsersCurrent,newUsersPrevious,
+			totalUsers,activeUsers,newUsersCurrent,newUsersPrevious,
 			kycGroups,accountModeGroups,userStatusGroups,
 			depositsTotal,withdrawalsTotal,investmentsTotal,
 			investmentsCurrent,investmentsPrevious,
 			fundingDays,recentUsers,recentActivity,archivedActivity,dismissedActivity,
 			pendingDeposits,pendingWithdrawals,pendingKycCases,pendingTierReviews,openSupportCases,activityVisibility,
 			walletBalances,completedFundingTransactions,completedWalletTransactions,recentTradingActivity,failedLoginEvents,restrictedAccounts,
+			realUsdWalletBalance,tradingOrders,
 		]=await Promise.all([
 			db.user.count({where:{role:'USER'}}),
+			db.user.count({where:{role:'USER',status:UserStatus.ACTIVE}}),
 			db.user.count({where:{...activeUsersWhere,createdAt:{gte:currentWeekStart,lt:tomorrow}}}),
 			db.user.count({where:{...activeUsersWhere,createdAt:{gte:previousWeekStart,lt:previousWeekEnd}}}),
 			db.user.groupBy({by:['kycStatus'],where:{...activeUsersWhere,kycStatus:{in:activeKycStatuses}},_count:{_all:true}}),
@@ -129,9 +131,14 @@ export async function GET(){
 			db.systemSetting.findUnique({where:{key:ADMIN_DASHBOARD_ACTIVITY_VISIBLE_SETTING},select:{value:true}}),
 			db.$queryRaw<WalletBalanceRow[]>(Prisma.sql`
 				SELECT account."accountMode" AS "accountMode", account."currency" AS "currency",
-					COALESCE(SUM(CASE WHEN entry."type" = 'CREDIT' THEN entry."amount" ELSE -entry."amount" END), 0) AS "balance"
+					COALESCE(SUM(account."startingBalance" + COALESCE(balance."amount", 0)), 0) AS "balance"
 				FROM "LedgerAccount" AS account
-				LEFT JOIN "LedgerEntry" AS entry ON entry."accountId" = account."id"
+				LEFT JOIN (
+					SELECT entry."accountId",
+						SUM(CASE WHEN entry."type" = 'CREDIT' THEN entry."amount" ELSE -entry."amount" END) AS "amount"
+					FROM "LedgerEntry" AS entry
+					GROUP BY entry."accountId"
+				) AS balance ON balance."accountId" = account."id"
 				WHERE account."userId" IS NOT NULL
 				GROUP BY account."accountMode", account."currency"
 				ORDER BY account."accountMode", account."currency"
@@ -145,6 +152,26 @@ export async function GET(){
 			}),
 			db.auditLog.count({where:{action:'LOGIN_FAILED',createdAt:{gte:activityCutoff}}}),
 			db.user.count({where:{role:'USER',accountRestricted:true,status:{notIn:[UserStatus.CLOSED,UserStatus.DELETED]}}}),
+			db.$queryRaw<Array<{balance:Prisma.Decimal}>>(Prisma.sql`
+				WITH user_accounts AS (
+					SELECT "id", "startingBalance"
+					FROM "LedgerAccount"
+					WHERE "userId" IS NOT NULL
+						AND "accountMode" = 'REAL'
+						AND "currency" = 'USD'
+						AND "code" LIKE 'USER:%'
+				), ledger_balances AS (
+					SELECT entry."accountId",
+						SUM(CASE WHEN entry."type" = 'CREDIT' THEN entry."amount" ELSE -entry."amount" END) AS balance
+					FROM "LedgerEntry" AS entry
+					INNER JOIN user_accounts AS account ON account."id" = entry."accountId"
+					GROUP BY entry."accountId"
+				)
+				SELECT COALESCE(SUM(account."startingBalance" + COALESCE(ledger.balance, 0)), 0) AS balance
+				FROM user_accounts AS account
+				LEFT JOIN ledger_balances AS ledger ON ledger."accountId" = account."id"
+			`),
+			db.order.count({where:{createdAt:{gte:currentWeekStart,lt:tomorrow}}}),
 		]);
 
 		const kyc={verified:0,pending:0,rejected:0};
@@ -187,7 +214,9 @@ export async function GET(){
 		return NextResponse.json({
 			generatedAt:now.toISOString(),
 			metrics:{
-				users:{total:totalUsers,active:userStatuses.active,suspended:userStatuses.suspended,frozen:userStatuses.frozen,newThisWeek:newUsersCurrent,previousWeek:newUsersPrevious},
+				users:{total:totalUsers,active:activeUsers,suspended:userStatuses.suspended,frozen:userStatuses.frozen,newThisWeek:newUsersCurrent,previousWeek:newUsersPrevious},
+				wallets:{realUsdBalance:(realUsdWalletBalance[0]?.balance??new Prisma.Decimal(0)).toFixed(2)},
+				trading:{ordersLast7Days:tradingOrders},
 				deposits:{
 					totalUsd:(depositsTotal._sum.amount??new Prisma.Decimal(0)).toFixed(2),
 					last7DaysUsd:currentDeposits.toFixed(2),

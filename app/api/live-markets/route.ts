@@ -1,5 +1,5 @@
 import {NextResponse} from 'next/server';
-import {getMarketAsset,getMarketAssetForTradingSymbol,MarketDataError,isExternalMarketDataSource} from '@/lib/live-market';
+import {MARKET_ASSETS,getMarketAsset,getMarketAssetForTradingSymbol,MarketDataError,isExternalMarketDataSource} from '@/lib/live-market';
 import {getServerConfiguration} from '@/lib/config/env';
 import {getAdditionalMarketProviderKeys,getMarketQuoteWithFallback} from '@/lib/market-data-service';
 
@@ -8,7 +8,7 @@ export const revalidate=0;
 
 export async function GET(request:Request){
   const parameters=new URL(request.url).searchParams;
-  const requested=(parameters.get('symbols')||'DJI,SPX,NASDAQ,SP100,NDX,DAX,IBEX,NIKKEI,BTC,EURGBP').split(',').map(value=>value.trim().toUpperCase()).filter(Boolean).slice(0,20);
+  const requested=(parameters.get('symbols')||'DJI,SPX,NASDAQ,SP100,NDX,DAX,IBEX,NIKKEI,BTC,EURGBP').split(',').map(value=>value.trim().toUpperCase()).filter(Boolean).slice(0,MARKET_ASSETS.length);
   const assets=[...new Map(requested
     .map(symbol=>getMarketAsset(symbol)||getMarketAssetForTradingSymbol(symbol))
     .filter((asset):asset is NonNullable<typeof asset>=>!!asset)
