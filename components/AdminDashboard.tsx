@@ -1,14 +1,54 @@
 'use client';
 
-import {useCallback,useEffect,useMemo,useState} from 'react';
-import Link from 'next/link';
+import {type KeyboardEvent,useCallback,useEffect,useMemo,useState} from 'react';
+import dynamic from 'next/dynamic';
 import {Activity,ArrowDownRight,ArrowRight,ArrowUpRight,BriefcaseBusiness,CheckCircle2,Eye,EyeOff,RefreshCw,Send,Settings,ShieldCheck,Sparkles,UsersRound,WalletCards} from 'lucide-react';
 import AdminUserPhoto from '@/components/AdminUserPhoto';
+
+const panelLoading=()=> <p className="account-empty" role="status">Loading administration tools…</p>;
+const AdminUsersPanel=dynamic(()=>import('@/components/AdminUsersPanel'),{loading:panelLoading});
+const AdminPaymentsPanel=dynamic(()=>import('@/components/AdminPaymentsPanel'),{loading:panelLoading});
+const FinancialReviewQueue=dynamic(()=>import('@/components/FinancialReviewQueue'),{loading:panelLoading});
+const AdminFundingRecordsPanel=dynamic(()=>import('@/components/AdminFundingRecordsPanel'),{loading:panelLoading});
+const AdminCryptoDepositPanel=dynamic(()=>import('@/components/AdminCryptoDepositPanel'),{loading:panelLoading});
+const AdminReceiptReviewPanel=dynamic(()=>import('@/components/AdminReceiptReviewPanel'),{loading:panelLoading});
+const AdminBankDepositInstructionsPanel=dynamic(()=>import('@/components/AdminBankDepositInstructionsPanel'),{loading:panelLoading});
+const AdminBankPanel=dynamic(()=>import('@/components/AdminBankPanel'),{loading:panelLoading});
+const AdminDirectDepositPanel=dynamic(()=>import('@/components/AdminDirectDepositPanel'),{loading:panelLoading});
+const AdminWalletOperationsPanel=dynamic(()=>import('@/components/AdminWalletOperationsPanel'),{loading:panelLoading});
+const AdminOperationsPanel=dynamic(()=>import('@/components/AdminOperationsPanel'),{loading:panelLoading});
+const AdminPositionsPanel=dynamic(()=>import('@/components/AdminPositionsPanel'),{loading:panelLoading});
+const AdminInvestmentPanel=dynamic(()=>import('@/components/AdminInvestmentPanel'),{loading:panelLoading});
+const AdminMarketsPanel=dynamic(()=>import('@/components/AdminMarketsPanel'),{loading:panelLoading});
+const AdminKycReviewPanel=dynamic(()=>import('@/components/AdminKycReviewPanel'),{loading:panelLoading});
+const AdminKycCasesPanel=dynamic(()=>import('@/components/AdminKycCasesPanel'),{loading:panelLoading});
+const AdminTierReviewsPanel=dynamic(()=>import('@/components/AdminTierReviewsPanel'),{loading:panelLoading});
+const AdminVerifiedAccountsPanel=dynamic(()=>import('@/components/AdminVerifiedAccountsPanel'),{loading:panelLoading});
+const AdminSessionsPanel=dynamic(()=>import('@/components/AdminSessionsPanel'),{loading:panelLoading});
+const AdminDeletedItemsPanel=dynamic(()=>import('@/components/AdminDeletedItemsPanel'),{loading:panelLoading});
+const AdminWaitlistPanel=dynamic(()=>import('@/components/AdminWaitlistPanel'),{loading:panelLoading});
+const AdminActivityManagementPanel=dynamic(()=>import('@/components/AdminActivityManagementPanel'),{loading:panelLoading});
+const AdminAuditLogPanel=dynamic(()=>import('@/components/AdminAuditLogPanel'),{loading:panelLoading});
+const AdminNoticesPanel=dynamic(()=>import('@/components/AdminNoticesPanel'),{loading:panelLoading});
+const AdminNotificationDeliveriesPanel=dynamic(()=>import('@/components/AdminNotificationDeliveriesPanel'),{loading:panelLoading});
+const AdminBroadcastsPanel=dynamic(()=>import('@/components/AdminBroadcastsPanel'),{loading:panelLoading});
+const AdminSettingsPanel=dynamic(()=>import('@/components/AdminSettingsPanel'),{loading:panelLoading});
+const AdminProvidersPanel=dynamic(()=>import('@/components/AdminProvidersPanel'),{loading:panelLoading});
+const AdminCommandCenter=dynamic(()=>import('@/components/AdminCommandCenter'),{loading:panelLoading});
+const AureviaAiActivityPanel=dynamic(()=>import('@/components/AureviaAiActivityPanel'),{loading:panelLoading});
+const AdminSupportPanel=dynamic(()=>import('@/components/AdminSupportPanel'),{loading:panelLoading});
+const AdminCommunityFinancePanel=dynamic(()=>import('@/components/AdminCommunityFinancePanel'),{loading:panelLoading});
+const AdminTaxServicesPanel=dynamic(()=>import('@/components/AdminTaxServicesPanel'),{loading:panelLoading});
+const AdminCardsPanel=dynamic(()=>import('@/components/AdminCardsPanel'),{loading:panelLoading});
+const AdminStoriesPanel=dynamic(()=>import('@/components/AdminStoriesPanel'),{loading:panelLoading});
+const ClientStoriesPanel=dynamic(()=>import('@/components/ClientStoriesPanel'),{loading:panelLoading});
+const AdminEditorialNewsPanel=dynamic(()=>import('@/components/AdminEditorialNewsPanel'),{loading:panelLoading});
+const AdminPublicLinksPanel=dynamic(()=>import('@/components/AdminPublicLinksPanel'),{loading:panelLoading});
 
 type DashboardData={
 	generatedAt:string;
 	metrics:{
-		users:{total:number;newThisWeek:number;previousWeek:number};
+		users:{total:number;active:number;suspended:number;frozen:number;newThisWeek:number;previousWeek:number};
 		deposits:{totalUsd:string;last7DaysUsd:string;changePercent:number|null};
 		withdrawals:{totalUsd:string;last7DaysUsd:string;changePercent:number|null};
 		investments:{totalUsd:string;last7DaysUsd:string;changePercent:number|null};
@@ -17,6 +57,10 @@ type DashboardData={
 	kyc:{verified:number;pending:number;rejected:number};
 	accountTypes:{DEMO:number;REAL:number};
 	queues:{pendingDeposits:number;pendingWithdrawals:number;pendingKycCases:number;pendingTierReviews:number;openSupportCases:number};
+	walletBalances:Array<{accountMode:'DEMO'|'REAL';currency:string;balance:string}>;
+	completedTransactions:number;
+	recentTradingActivity:Array<{id:string;user:string;symbol:string;side:string;type:string;status:string;accountMode:'DEMO'|'REAL';quantity:string;createdAt:string}>;
+	securityAlerts:{failedSignIns:number;restrictedAccounts:number};
 	recentUsers:Array<{id:string;name:string|null;email:string;accountMode:'DEMO'|'REAL';kycStatus:string;status:string;createdAt:string;hasAvatar:boolean}>;
 	recentActivity:DashboardActivity[];
 	archivedActivity:DashboardActivity[];
@@ -35,6 +79,32 @@ type DashboardConfiguration={
 	visualizations:DashboardVisualization[];
 };
 type AssistantResponse={configuration:DashboardConfiguration;model:string};
+type AdminSectionId='overview'|'users'|'deposits'|'withdrawals'|'wallet'|'trading'|'demo'|'markets'|'security'|'notifications'|'audit'|'settings';
+
+const adminSections:Array<{id:AdminSectionId;label:string;description:string}>= [
+	{id:'overview',label:'Overview',description:'Live platform performance and administrator activity.'},
+	{id:'users',label:'User Management',description:'Profiles, account status, KYC, tier reviews, sessions, and account history.'},
+	{id:'deposits',label:'Deposit Review',description:'Review deposit submissions, evidence, transaction history, and completed decisions.'},
+	{id:'withdrawals',label:'Withdrawal Review',description:'Approve or reject withdrawals and confirm payout lifecycle actions.'},
+	{id:'wallet',label:'Wallet & Ledger Management',description:'Balances, internal operations, bank workflows, and double-entry ledger records.'},
+	{id:'trading',label:'Trading & Orders',description:'Persisted trading orders, positions, investment requests, and finance operations.'},
+	{id:'demo',label:'DEMO / REMOTE Management',description:'Manage DEMO account activity and account-specific operations.'},
+	{id:'markets',label:'Market Management',description:'Instrument catalog and market activity monitoring.'},
+	{id:'security',label:'Security & Access Control',description:'Session controls, identity records, access restrictions, and deleted accounts.'},
+	{id:'notifications',label:'Notifications',description:'Manage platform notices, announcements, and delivery records.'},
+	{id:'audit',label:'Audit Logs',description:'Review immutable administrator actions and platform activity.'},
+	{id:'settings',label:'Platform Settings',description:'Configure platform settings, provider health, and service administration tools.'},
+];
+
+function sectionFromHash():AdminSectionId{
+	if(typeof window==='undefined')return 'overview';
+	const section=window.location.hash.slice(1);
+	return adminSections.some(item=>item.id===section)?section as AdminSectionId:'overview';
+}
+
+function AdminSectionHeading({title,description}:{title:string;description:string}){
+	return <header className="account-heading"><div><span className="account-kicker">AUREVIA · ADMINISTRATION</span><h2>{title}</h2><p>{description}</p></div></header>;
+}
 
 const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2});
 const integer=new Intl.NumberFormat('en-US');
@@ -173,7 +243,7 @@ function AccountStatus({kyc}:{kyc:DashboardData['kyc']}){
 	const pending=(kyc.pending/Math.max(1,total))*100;
 	const rejected=(kyc.rejected/Math.max(1,total))*100;
 	return <section className="admin-panel" aria-labelledby="admin-kyc-heading">
-		<header className="admin-panel-heading"><div><p className="admin-eyebrow">IDENTITY REVIEW</p><h2 id="admin-kyc-heading">Account status</h2></div><Link href="/admin/kyc" className="admin-panel-link">Review <ArrowRight size={14}/></Link></header>
+		<header className="admin-panel-heading"><div><p className="admin-eyebrow">IDENTITY REVIEW</p><h2 id="admin-kyc-heading">Account status</h2></div><span className="admin-period-label">LIVE</span></header>
 		<div className="admin-status-overview">
 			<div className="admin-status-donut" role="img" aria-label={`${kyc.verified} verified, ${kyc.pending} pending review, ${kyc.rejected} rejected`} style={{background:`conic-gradient(var(--color-gold) 0 ${verified}%,var(--color-muted) ${verified}% ${verified+pending}%,var(--color-loss) ${verified+pending}% ${verified+pending+rejected}%,var(--color-border) ${verified+pending+rejected}% 100%)`}}><div><b>{integer.format(total)}</b><span>profiles</span></div></div>
 			<div className="admin-status-legend">
@@ -194,6 +264,8 @@ export default function AdminDashboard(){
 	const [health,setHealth]=useState<Health|null>(null);
 	const [loading,setLoading]=useState(true);
 	const [error,setError]=useState('');
+	const [activeSection,setActiveSection]=useState<AdminSectionId>('overview');
+	const [userSearch,setUserSearch]=useState('');
 	const [activityError,setActivityError]=useState('');
 	const [activityBusyId,setActivityBusyId]=useState('');
 	const [activityVisibilityBusy,setActivityVisibilityBusy]=useState(false);
@@ -219,9 +291,33 @@ export default function AdminDashboard(){
 
 	useEffect(()=>{void load()},[load]);
 	useEffect(()=>{
+		const syncFromHash=()=>setActiveSection(sectionFromHash());
+		syncFromHash();
+		window.addEventListener('hashchange',syncFromHash);
+		return()=>window.removeEventListener('hashchange',syncFromHash);
+	},[]);
+	useEffect(()=>{
 		const timer=window.setInterval(()=>void load(false),60_000);
 		return()=>window.clearInterval(timer);
 	},[load]);
+	const selectSection=(section:AdminSectionId)=>{
+		setActiveSection(section);
+		window.history.replaceState(null,'',`${window.location.pathname}${window.location.search}#${section}`);
+		window.dispatchEvent(new HashChangeEvent('hashchange'));
+	};
+	const handleSectionTabKeyDown=(event:KeyboardEvent<HTMLButtonElement>)=>{
+		const currentIndex=adminSections.findIndex(section=>section.id===activeSection);
+		const nextIndex=event.key==='Home'?0:event.key==='End'?adminSections.length-1:event.key==='ArrowRight'?(currentIndex+1)%adminSections.length:event.key==='ArrowLeft'?(currentIndex-1+adminSections.length)%adminSections.length:-1;
+		if(nextIndex<0)return;
+		event.preventDefault();
+		const nextSection=adminSections[nextIndex];
+		selectSection(nextSection.id);
+		document.getElementById(`admin-tab-${nextSection.id}`)?.focus();
+	};
+	const selectUser=(email:string)=>{
+		setUserSearch(email);
+		selectSection('users');
+	};
 
 	const hiddenActivityIds=useMemo(()=>new Set(data?.dismissedActivity.map(event=>event.id)||[]),[data?.dismissedActivity]);
 	const visibleLiveActivity=data?.recentActivity.filter(event=>!hiddenActivityIds.has(event.id))||[];
@@ -264,30 +360,50 @@ export default function AdminDashboard(){
 		finally{setActivityVisibilityBusy(false)}
 	};
 
+	const selectedSection=adminSections.find(section=>section.id===activeSection)||adminSections[0];
 	return <main className="account-page admin-dashboard-page">
 		<header className="admin-dashboard-heading">
-			<div><nav className="admin-dashboard-breadcrumb" aria-label="Breadcrumb"><Link href="/admin">Home</Link><span>/</span><span>Dashboards</span><span>/</span><span aria-current="page">CRM Dashboard</span></nav><p className="admin-eyebrow">AUREVIA EXCHANGE · CUSTOMER OPERATIONS</p><h1>CRM Dashboard</h1><p>Live customer, account, and platform activity.</p></div>
+			<div><p className="admin-eyebrow">AUREVIA EXCHANGE · CENTRAL ADMINISTRATION</p><h1>Admin Dashboard</h1><p>Live platform operations, reviews, account controls, and system administration.</p></div>
 			<div className="admin-dashboard-header-actions">
 				<nav className="admin-dashboard-shortcuts" aria-label="Administrator dashboard shortcuts">
-					<Link href="/admin/users" title="Users" aria-label="Users"><UsersRound size={15}/></Link>
-					<Link href="/admin/kyc" title="KYC verification" aria-label="KYC verification"><CheckCircle2 size={15}/></Link>
-					<Link href="/admin/payments" title="Funding" aria-label="Funding"><WalletCards size={15}/></Link>
-					<Link href="/admin/investments" title="Investments" aria-label="Investments"><BriefcaseBusiness size={15}/></Link>
-					<Link href="/admin/operations" title="Orders and ledger" aria-label="Orders and ledger"><Activity size={15}/></Link>
-					<Link href="/admin/settings" title="Settings" aria-label="Settings"><Settings size={15}/></Link>
+					<button type="button" title="Users" aria-label="Users" onClick={()=>selectSection('users')}><UsersRound size={15}/></button>
+					<button type="button" title="Deposit review" aria-label="Deposit review" onClick={()=>selectSection('deposits')}><CheckCircle2 size={15}/></button>
+					<button type="button" title="Wallet and ledger" aria-label="Wallet and ledger" onClick={()=>selectSection('wallet')}><WalletCards size={15}/></button>
+					<button type="button" title="Trading and orders" aria-label="Trading and orders" onClick={()=>selectSection('trading')}><BriefcaseBusiness size={15}/></button>
+					<button type="button" title="Markets" aria-label="Markets" onClick={()=>selectSection('markets')}><Activity size={15}/></button>
+					<button type="button" title="Settings" aria-label="Settings" onClick={()=>selectSection('settings')}><Settings size={15}/></button>
 				</nav>
 				<button type="button" className="admin-refresh-button" onClick={()=>void load()} disabled={loading}><RefreshCw size={15} className={loading?'admin-refresh-spinning':''}/>Refresh data</button>
 			</div>
 		</header>
+		<div className="admin-section-tabs" role="tablist" aria-label="Admin dashboard sections">
+			{adminSections.map(section=><button key={section.id} id={`admin-tab-${section.id}`} type="button" role="tab" aria-selected={activeSection===section.id} aria-controls={activeSection===section.id?`admin-panel-${section.id}`:undefined} tabIndex={activeSection===section.id?0:-1} onClick={()=>selectSection(section.id)} onKeyDown={handleSectionTabKeyDown}>{section.label}</button>)}
+		</div>
+		{activeSection==='overview'?<section id="admin-panel-overview" className="admin-dashboard-overview" role="tabpanel" aria-labelledby="admin-tab-overview">
 		{data&&<DashboardAssistant data={data}/>}
 		{error&&<p className="admin-dashboard-error" role="alert">{error}<button type="button" onClick={()=>void load()}>Retry</button></p>}
 		{loading&&!data?<div className="admin-dashboard-loading" role="status"><span className="admin-loading-indicator"/>Loading live platform data…</div>:data&&<>
-			<section className="admin-kpi-grid" aria-label="Customer relationship metrics">
-				<MetricCard label="Total customers" value={integer.format(data.metrics.users.total)} detail="Registered accounts" icon={UsersRound}/>
+			<section className="admin-kpi-grid" aria-label="Live platform overview metrics">
+				<MetricCard label="Registered users" value={integer.format(data.metrics.users.total)} detail="All customer accounts" icon={UsersRound}/>
+				<MetricCard label="Active accounts" value={integer.format(data.metrics.users.active)} detail="Currently active" icon={CheckCircle2}/>
+				<MetricCard label="Suspended / frozen" value={integer.format(data.metrics.users.suspended+data.metrics.users.frozen)} detail={`${integer.format(data.metrics.users.suspended)} suspended · ${integer.format(data.metrics.users.frozen)} frozen`} icon={ShieldCheck}/>
 				<MetricCard label="New this week" value={integer.format(data.metrics.users.newThisWeek)} detail={`Previous week ${integer.format(data.metrics.users.previousWeek)}`} change={data.metrics.users.previousWeek?((data.metrics.users.newThisWeek-data.metrics.users.previousWeek)/data.metrics.users.previousWeek)*100:null} icon={ArrowUpRight}/>
-				<MetricCard label="Pending verification" value={integer.format(data.kyc.pending)} detail={`${integer.format(data.kyc.verified)} verified · ${integer.format(data.kyc.rejected)} rejected`} icon={ShieldCheck}/>
+				<MetricCard label="Pending deposits" value={integer.format(data.queues.pendingDeposits)} detail="Awaiting review" icon={WalletCards}/>
+				<MetricCard label="Pending withdrawals" value={integer.format(data.queues.pendingWithdrawals)} detail="In the approval lifecycle" icon={ArrowUpRight}/>
+				<MetricCard label="Completed transactions" value={integer.format(data.completedTransactions)} detail="Completed funding and wallet operations" icon={CheckCircle2}/>
 			</section>
-			<AdminWorkQueue queues={data.queues}/>
+			<section className="admin-dashboard-main-grid">
+				<div className="admin-panel">
+					<header className="admin-panel-heading"><div><p className="admin-eyebrow">LIVE SECURITY MONITORING · PAST 24 HOURS</p><h2>Security alerts</h2></div><ShieldCheck size={18} className="admin-panel-icon"/></header>
+					<div className="admin-security-summary"><div><b>{integer.format(data.securityAlerts.failedSignIns)}</b><span>Failed sign-ins</span></div><div><b>{integer.format(data.securityAlerts.restrictedAccounts)}</b><span>Restricted accounts</span></div></div>
+				</div>
+				<div className="admin-panel">
+					<header className="admin-panel-heading"><div><p className="admin-eyebrow">CUSTOMER LEDGER · LIVE</p><h2>Wallet balances by mode & currency</h2></div><WalletCards size={18} className="admin-panel-icon"/></header>
+					{data.walletBalances.length?<div className="admin-wallet-balance-list">{data.walletBalances.map(row=><div key={`${row.accountMode}-${row.currency}`}><span className={`admin-mode-tag ${row.accountMode.toLowerCase()}`}>{row.accountMode}</span><b>{row.currency}</b><strong>{Number(row.balance).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></div>)}</div>:<p className="admin-empty-state">No user ledger balances are recorded.</p>}
+					<p className="admin-panel-note">Balances are grouped by currency and account mode; values are not converted or combined across currencies.</p>
+				</div>
+			</section>
+			<AdminWorkQueue queues={data.queues} onSelect={selectSection}/>
 			<div className="admin-dashboard-main-grid">
 				<PlatformChart daily={data.daily}/>
 				<div className="admin-dashboard-side-stack">
@@ -302,18 +418,21 @@ export default function AdminDashboard(){
 			<section className="admin-quick-actions" aria-labelledby="admin-quick-actions-heading">
 				<div><p className="admin-eyebrow">SHORTCUTS</p><h2 id="admin-quick-actions-heading">Quick actions</h2></div>
 				<div className="admin-quick-action-list">
-					<QuickAction href="/admin/kyc" label="Review KYC" icon={CheckCircle2}/>
-					<QuickAction href="/admin/payments" label="Review financial requests" icon={WalletCards}/>
-					<QuickAction href="/admin/payments" label="Process deposit" icon={WalletCards}/>
-					<QuickAction href="/admin/payments?type=WITHDRAWAL" label="Process withdrawal" icon={ArrowUpRight}/>
-					<QuickAction href="/admin/investments" label="Investments" icon={BriefcaseBusiness}/>
-					<QuickAction href="/admin/cards" label="Cards" icon={WalletCards}/>
+					<QuickAction onClick={()=>selectSection('users')} label="Review KYC & users" icon={CheckCircle2}/>
+					<QuickAction onClick={()=>selectSection('deposits')} label="Review deposits" icon={WalletCards}/>
+					<QuickAction onClick={()=>selectSection('withdrawals')} label="Review withdrawals" icon={ArrowUpRight}/>
+					<QuickAction onClick={()=>selectSection('trading')} label="Trading & investments" icon={BriefcaseBusiness}/>
+					<QuickAction onClick={()=>selectSection('settings')} label="Cards & services" icon={WalletCards}/>
 				</div>
+			</section>
+			<section className="admin-panel admin-recent-trading" aria-labelledby="admin-recent-trading-heading">
+				<header className="admin-panel-heading"><div><p className="admin-eyebrow">RECENT PERSISTED ACTIVITY</p><h2 id="admin-recent-trading-heading">Recent trading activity</h2></div><button type="button" className="admin-panel-link" onClick={()=>selectSection('trading')}>Orders & positions <ArrowRight size={14}/></button></header>
+				{data.recentTradingActivity.length?<div className="admin-table-wrap"><table className="admin-dashboard-table"><thead><tr><th>User</th><th>Instrument</th><th>Side / type</th><th>Account</th><th>Status</th><th>Created</th></tr></thead><tbody>{data.recentTradingActivity.map(order=><tr key={order.id}><td>{order.user}</td><td>{order.symbol}</td><td>{order.side} · {order.type} · {Number(order.quantity).toLocaleString()} units</td><td><span className={`admin-mode-tag ${order.accountMode.toLowerCase()}`}>{order.accountMode}</span></td><td>{order.status.replaceAll('_',' ')}</td><td>{new Date(order.createdAt).toLocaleString()}</td></tr>)}</tbody></table></div>:<p className="admin-empty-state">No trading activity has been recorded.</p>}
 			</section>
 			<div className="admin-dashboard-bottom-grid">
 				<section className="admin-panel admin-recent-users" aria-labelledby="admin-recent-users-heading">
-					<header className="admin-panel-heading"><div><p className="admin-eyebrow">USER ACCOUNTS</p><h2 id="admin-recent-users-heading">Recent users</h2></div><Link href="/admin/users" className="admin-panel-link">All users <ArrowRight size={14}/></Link></header>
-					<div className="admin-table-wrap"><table className="admin-dashboard-table"><thead><tr><th>User</th><th>Mode</th><th>KYC</th><th>Joined</th><th><span className="sr-only">View user</span></th></tr></thead><tbody>{data.recentUsers.map(user=><tr key={user.id}><td><Link href={`/admin/users?search=${encodeURIComponent(user.email)}`} className="admin-user-link"><AdminUserPhoto userId={user.id} name={user.name} hasAvatar={user.hasAvatar} compact/><span><b>{user.name||'Unnamed user'}</b><small>{user.email}</small></span></Link></td><td><span className={`admin-mode-tag ${user.accountMode.toLowerCase()}`}>{user.accountMode}</span></td><td><span className={`admin-kyc-tag ${user.kycStatus.toLowerCase()}`}>{user.kycStatus.replaceAll('_',' ')}</span></td><td>{new Date(user.createdAt).toLocaleDateString()}</td><td><Link href={`/admin/users?search=${encodeURIComponent(user.email)}`} className="admin-row-action">View <ArrowRight size={13}/></Link></td></tr>)}</tbody></table></div>
+					<header className="admin-panel-heading"><div><p className="admin-eyebrow">USER ACCOUNTS</p><h2 id="admin-recent-users-heading">Recent users</h2></div><button type="button" className="admin-panel-link" onClick={()=>selectSection('users')}>All users <ArrowRight size={14}/></button></header>
+					<div className="admin-table-wrap"><table className="admin-dashboard-table"><thead><tr><th>User</th><th>Mode</th><th>KYC</th><th>Joined</th><th><span className="sr-only">View user</span></th></tr></thead><tbody>{data.recentUsers.map(user=><tr key={user.id}><td><button type="button" className="admin-user-link" onClick={()=>selectUser(user.email)}><AdminUserPhoto userId={user.id} name={user.name} hasAvatar={user.hasAvatar} compact/><span><b>{user.name||'Unnamed user'}</b><small>{user.email}</small></span></button></td><td><span className={`admin-mode-tag ${user.accountMode.toLowerCase()}`}>{user.accountMode}</span></td><td><span className={`admin-kyc-tag ${user.kycStatus.toLowerCase()}`}>{user.kycStatus.replaceAll('_',' ')}</span></td><td>{new Date(user.createdAt).toLocaleDateString()}</td><td><button type="button" className="admin-row-action" onClick={()=>selectUser(user.email)}>View <ArrowRight size={13}/></button></td></tr>)}</tbody></table></div>
 					{data.recentUsers.length===0&&<p className="admin-empty-state">No active users.</p>}
 				</section>
 				<section className="admin-panel admin-activity-panel" aria-labelledby="admin-activity-heading">
@@ -324,7 +443,7 @@ export default function AdminDashboard(){
 								{data.showLiveActivity?<EyeOff size={14}/>:<Eye size={14}/>}
 								{activityVisibilityBusy?'Saving…':data.showLiveActivity?'Hide activity':'Show activity'}
 							</button>
-							<Link href="/admin/audit-logs" className="admin-panel-link">Audit log <ArrowRight size={14}/></Link>
+							<button type="button" className="admin-panel-link" onClick={()=>selectSection('audit')}>Audit log <ArrowRight size={14}/></button>
 						</div>
 					</header>
 					{activityError&&<p className="admin-dashboard-error" role="alert">{activityError}</p>}
@@ -342,24 +461,46 @@ export default function AdminDashboard(){
 			</div>
 		</>}
 		<footer className="admin-dashboard-footer"><span><i className={health?.ok?'is-online':'is-offline'}/>{health===null?'Checking system health…':health.ok&&health.database==='ok'?'System online · Database responding':'System health unavailable'}</span><span><ShieldCheck size={14}/>Authenticated admin workspace</span><span>{data?`Updated ${new Date(data.generatedAt).toLocaleTimeString()}`:'Live data'}</span></footer>
+		</section>:<section id={`admin-panel-${activeSection}`} className="admin-workspace-content" role="tabpanel" aria-labelledby={`admin-tab-${activeSection}`}>
+			<AdminSectionHeading title={selectedSection.label} description={selectedSection.description}/>
+			{activeSection==='users'&&<><AdminUsersPanel key="users" initialSearch={userSearch}/><AdminWorkspaceDisclosure title="Identity & tier reviews" description="Review submitted identity evidence, verification cases, and account tier decisions."><AdminKycCasesPanel/><AdminTierReviewsPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Approved accounts" description="Inspect approved identity profiles and manage account restrictions."><AdminVerifiedAccountsPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Waitlist" description="Review registration access submissions."><AdminWaitlistPanel/></AdminWorkspaceDisclosure></>}
+			{activeSection==='deposits'&&<><AdminPaymentsPanel key="deposit-review" initialType="DEPOSIT"/><AdminWorkspaceDisclosure title="Legacy staged deposit reviews" description="Complete existing staged internal-ledger reviews without changing their approval workflow."><FinancialReviewQueue filter="DEPOSIT"/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Crypto deposits & receiving addresses" description="Manage internal crypto deposit address configuration and review submitted evidence."><AdminCryptoDepositPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Deposit records & receipts" description="Search previous approved, rejected, and pending deposit records."><AdminFundingRecordsPanel title="Deposit history" description="Search internal funding requests and review retained evidence." type="DEPOSIT" initialStatuses=""/><AdminReceiptReviewPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Bank deposit instructions" description="Manage the existing manual bank deposit instructions."><AdminBankDepositInstructionsPanel/></AdminWorkspaceDisclosure></>}
+			{activeSection==='withdrawals'&&<><AdminPaymentsPanel key="withdrawal-review" initialType="WITHDRAWAL"/><AdminWorkspaceDisclosure title="Legacy staged withdrawal reviews" description="Complete existing approval and payout confirmation stages."><FinancialReviewQueue filter="WITHDRAWAL"/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Completed withdrawal history" description="Search previous withdrawal decisions and recorded payout references."><AdminFundingRecordsPanel title="Withdrawal history" description="Search internal withdrawal requests and statuses." type="WITHDRAWAL" initialStatuses=""/></AdminWorkspaceDisclosure></>}
+			{activeSection==='wallet'&&<><AdminBankPanel/><AdminWorkspaceDisclosure title="Internal wallet credits" description="Use the existing guarded internal wallet-credit workflow."><AdminDirectDepositPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Wallet operations & policies" description="Manage internal payees, transaction policies, schedules, and reconciliation."><AdminWalletOperationsPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Orders & double-entry ledger" description="Inspect persisted order and double-entry ledger records."><AdminOperationsPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Funding settlement history" description="Review settled internal funding records."><AdminFundingRecordsPanel title="Settlements" description="Search settled and reversed funding records." type="DEPOSIT" initialStatuses="COMPLETED,REVERSED"/></AdminWorkspaceDisclosure></>}
+			{activeSection==='trading'&&<><AdminOperationsPanel/><AdminPositionsPanel/><AdminInvestmentPanel/><AdminCommunityFinancePanel/></>}
+			{activeSection==='demo'&&<><AdminUsersPanel key="demo-users" initialAccountMode="DEMO"/><AdminWorkspaceDisclosure title="DEMO activity management" description="Search and manage individual account activity records."><AdminActivityManagementPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="DEMO trading & orders" description="Inspect persisted DEMO and REAL order history."><AdminOperationsPanel/></AdminWorkspaceDisclosure></>}
+			{activeSection==='markets'&&<><AdminMarketsPanel/><AdminWorkspaceDisclosure title="Market data provider health" description="Inspect provider connectivity, data freshness, and internal market feed status."><AdminProvidersPanel/></AdminWorkspaceDisclosure></>}
+			{activeSection==='security'&&<><AdminSessionsPanel/><AdminWorkspaceDisclosure title="Account restrictions & deleted items" description="Review restricted accounts and restore deleted accounts through the existing guarded workflows."><AdminDeletedItemsPanel/><AdminVerifiedAccountsPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Identity & verification history" description="Review historical identity records and evidence-retention status."><AdminKycReviewPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Tier review security" description="Inspect account requirements and review history."><AdminTierReviewsPanel/></AdminWorkspaceDisclosure></>}
+			{activeSection==='notifications'&&<><AdminNoticesPanel/><AdminNotificationDeliveriesPanel/><AdminBroadcastsPanel/></>}
+			{activeSection==='audit'&&<><AdminAuditLogPanel/><AdminWorkspaceDisclosure title="Activity management" description="Search activity records and manage account-visible history."><AdminActivityManagementPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Aurevia AI activity" description="Inspect assistant actions and platform AI service usage."><AureviaAiActivityPanel/></AdminWorkspaceDisclosure></>}
+			{activeSection==='settings'&&<><AdminSettingsPanel/><AdminWorkspaceDisclosure title="Provider & command center" description="Inspect integrations and manage existing platform command-center settings."><AdminProvidersPanel/><AdminCommandCenter/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Customer support" description="Review support tickets, attachments, and administrator responses."><AdminSupportPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Cards & tax services" description="Manage card applications and tax service cases through existing internal workflows."><AdminCardsPanel/><AdminTaxServicesPanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Community finance" description="Manage community lending and campaign operations."><AdminCommunityFinancePanel/></AdminWorkspaceDisclosure><AdminWorkspaceDisclosure title="Content & public resources" description="Manage customer stories, news, public links, and story content."><AdminStoriesPanel/><ClientStoriesPanel/><AdminEditorialNewsPanel/><AdminPublicLinksPanel/></AdminWorkspaceDisclosure></>}
+		</section>}
 	</main>;
 }
 
-function AdminWorkQueue({queues}:{queues:DashboardData['queues']}){
+function AdminWorkQueue({queues,onSelect}:{queues:DashboardData['queues'];onSelect:(section:AdminSectionId)=>void}){
 	const items=[
-		{label:'Real deposits awaiting review',count:queues.pendingDeposits,href:'/admin/payments',detail:'Review funding evidence'},
-		{label:'Real withdrawals in progress',count:queues.pendingWithdrawals,href:'/admin/payments?type=WITHDRAWAL',detail:'Approve and complete the withdrawal lifecycle'},
-		{label:'Identity cases needing review',count:queues.pendingKycCases,href:'/admin/kyc',detail:'Review first-party KYC submissions'},
-		{label:'Tier upgrade requests',count:queues.pendingTierReviews,href:'/admin/tiers',detail:'Review account tier requests'},
-		{label:'Support cases needing admin',count:queues.openSupportCases,href:'/admin/support',detail:'Respond to customer support'},
+		{label:'Real deposits awaiting review',count:queues.pendingDeposits,section:'deposits' as const,detail:'Review funding evidence'},
+		{label:'Real withdrawals in progress',count:queues.pendingWithdrawals,section:'withdrawals' as const,detail:'Approve and complete the withdrawal lifecycle'},
+		{label:'Identity cases needing review',count:queues.pendingKycCases,section:'users' as const,detail:'Review first-party KYC submissions'},
+		{label:'Tier upgrade requests',count:queues.pendingTierReviews,section:'users' as const,detail:'Review account tier requests'},
+		{label:'Support cases needing admin',count:queues.openSupportCases,section:'settings' as const,detail:'Respond to customer support'},
 	];
 	const total=items.reduce((sum,item)=>sum+item.count,0);
 	return <section className="admin-panel admin-work-queue" aria-labelledby="admin-work-queue-heading">
 		<header className="admin-panel-heading"><div><p className="admin-eyebrow">ACTION REQUIRED · LIVE QUEUE COUNTS</p><h2 id="admin-work-queue-heading">Admin work queue</h2><p>{total.toLocaleString()} items currently need administrator attention.</p></div><span className="admin-period-label">REFRESHES EVERY MINUTE</span></header>
-		<div className="admin-work-queue-list">{items.map(item=><Link href={item.href} key={item.label} className="admin-work-queue-item"><span><b>{item.label}</b><small>{item.detail}</small></span><strong aria-label={`${item.count} items`}>{item.count.toLocaleString()}</strong><ArrowRight size={15}/></Link>)}</div>
+		<div className="admin-work-queue-list">{items.map(item=><button type="button" onClick={()=>onSelect(item.section)} key={item.label} className="admin-work-queue-item"><span><b>{item.label}</b><small>{item.detail}</small></span><strong aria-label={`${item.count} items`}>{item.count.toLocaleString()}</strong><ArrowRight size={15}/></button>)}</div>
 	</section>;
 }
 
-function QuickAction({href,label,icon:Icon}:{href:string;label:string;icon:typeof CheckCircle2}){
-	return <Link href={href} className="admin-quick-action"><Icon size={16}/><span>{label}</span><ArrowRight size={13}/></Link>;
+function QuickAction({onClick,label,icon:Icon}:{onClick:()=>void;label:string;icon:typeof CheckCircle2}){
+	return <button type="button" onClick={onClick} className="admin-quick-action"><Icon size={16}/><span>{label}</span><ArrowRight size={13}/></button>;
+}
+
+function AdminWorkspaceDisclosure({title,description,children}:{title:string;description:string;children:React.ReactNode}){
+	const [open,setOpen]=useState(false);
+	return <details className="admin-workspace-disclosure" open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
+		<summary><span><b>{title}</b><small>{description}</small></span><ArrowRight size={15}/></summary>
+		{open&&<div className="admin-workspace-disclosure-content">{children}</div>}
+	</details>;
 }

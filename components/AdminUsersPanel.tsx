@@ -1,6 +1,7 @@
 'use client';
 
 import {FormEvent,useCallback,useEffect,useState} from 'react';
+import {useSearchParams} from 'next/navigation';
 import {ChevronLeft,ChevronRight,Eye, Pencil,RefreshCw,Search,Trash2} from 'lucide-react';
 import {SUPPORTED_CURRENCIES} from '@/lib/config/simulation';
 import ReceiptGenerator,{type ReceiptData} from '@/components/ReceiptGenerator';
@@ -40,11 +41,12 @@ function AdminLoginHistory({userId}:{userId:string}){
 	</section>;
 }
 
-export default function AdminUsersPanel(){
+export default function AdminUsersPanel({initialAccountMode='ALL',initialSearch=''}:{initialAccountMode?:'ALL'|'DEMO'|'REAL';initialSearch?:string}){
+	const searchParams=useSearchParams();
 	const [users,setUsers]=useState<AdminUser[]>([]);
-	const [search,setSearch]=useState('');
+	const [search,setSearch]=useState(initialSearch);
 	const [showDeleted,setShowDeleted]=useState(false);
-	const [accountMode,setAccountMode]=useState<'ALL'|'DEMO'|'REAL'>('ALL');
+	const [accountMode,setAccountMode]=useState<'ALL'|'DEMO'|'REAL'>(initialAccountMode);
 	const [statusFilter,setStatusFilter]=useState<'ALL'|'ACTIVE'|'INACTIVE'>('ALL');
 	const [deletingUser,setDeletingUser]=useState<AdminUser|null>(null);
 	const [deletionAssessment,setDeletionAssessment]=useState<DeletionAssessment|null>(null);
@@ -84,12 +86,11 @@ export default function AdminUsersPanel(){
 	},[]);
 
 	useEffect(()=>{
-		const params=new URLSearchParams(window.location.search);
-		const mode=params.get('mode');
-		if(mode==='DEMO'||mode==='REAL')setAccountMode(mode);
-		setSearch(params.get('search')||'');
-		setShowDeleted(params.get('showDeleted')==='true');
-	},[]);
+		const mode=searchParams.get('mode');
+		if(initialAccountMode==='ALL'&&(mode==='DEMO'||mode==='REAL'))setAccountMode(mode);
+		setSearch(searchParams.get('search')||initialSearch);
+		setShowDeleted(searchParams.get('showDeleted')==='true');
+	},[initialAccountMode,initialSearch,searchParams]);
 
 	function mergeUser(updated:Partial<AdminUser>&Pick<AdminUser,'id'>){
 		setUsers(current=>current.map(user=>user.id===updated.id?{...user,...updated}:user));
@@ -267,8 +268,8 @@ export default function AdminUsersPanel(){
 					<div className="mt-4 flex flex-wrap gap-2">
 						<button className="btn min-h-10 bg-white/5" type="button" disabled={busy||user.status==='CLOSED'} onClick={()=>void updateAccountControl(user,'depositEnabled',!user.depositEnabled)}>{user.depositEnabled?'Disable deposits':'Enable deposits'}</button>
 						<button className="btn min-h-10 bg-white/5" type="button" disabled={busy||user.status==='CLOSED'} onClick={()=>void updateAccountControl(user,'withdrawalEnabled',!user.withdrawalEnabled)}>{user.withdrawalEnabled?'Disable withdrawals':'Enable withdrawals'}</button>
-						<a className="btn min-h-10 bg-white/5" href="/admin/kyc">Open verification review</a>
-						<a className="btn min-h-10 bg-white/5" href="/admin/tiers">Open tier reviews</a>
+						<a className="btn min-h-10 bg-white/5" href="/admin#security">Open verification review</a>
+						<a className="btn min-h-10 bg-white/5" href="/admin#security">Open tier reviews</a>
 					</div>
 					<div className="mt-4 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
 						<label className="account-label">Restriction reason<input className="input mt-1" maxLength={500} value={restrictionReasons[user.id]??user.restrictionReason??''} onChange={event=>setRestrictionReasons(current=>({...current,[user.id]:event.target.value}))}/></label>

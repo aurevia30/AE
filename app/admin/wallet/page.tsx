@@ -8,5 +8,5 @@ export const dynamic='force-dynamic';
 
 export default async function AdminWalletPage(){
 	try{await requireAdmin()}catch{redirect('/admin/login')}
-	return <div data-section="admin-wallet"><AdminNav/><AdminDirectDepositPanel/><AdminWalletOperationsPanel/></div>;
+	return <div data-section="admin-wallet"><AdminNav/><main className="admin-panel-route"><AdminDirectDepositPanel/><AdminWalletOperationsPanel/></main></div>;
 }

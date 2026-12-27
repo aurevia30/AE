@@ -4,8 +4,8 @@ import {type FormEvent,useCallback,useEffect,useRef,useState} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {signOut,useSession} from 'next-auth/react';
-import {usePathname,useRouter,useSearchParams} from 'next/navigation';
-import {Activity,ArrowLeft,ArrowRight,BadgeCheck,Bell,BriefcaseBusiness,Building2,ClipboardCheck,CreditCard,FileCheck2,Handshake,Landmark,LayoutDashboard,LogOut,Menu,MessageSquareText,Newspaper,Radio,ReceiptText,Search,Settings2,ShieldCheck,SlidersHorizontal,Sparkles,Trash2,UsersRound,WalletCards,X} from 'lucide-react';
+import {usePathname,useRouter} from 'next/navigation';
+import {Activity,ArrowLeft,ArrowRight,Bell,BriefcaseBusiness,Building2,LayoutDashboard,LogOut,Menu,ReceiptText,Search,Settings2,ShieldCheck,SlidersHorizontal,UsersRound,WalletCards,X} from 'lucide-react';
 import AureviaIcon from '@/components/AureviaIcon';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -13,79 +13,42 @@ import GlobalMarketTicker from '@/components/GlobalMarketTicker';
 import {removeCurrentBrowserPushSubscription} from '@/lib/push-browser';
 
 const groups=[
-	{title:'Dashboards',links:[
-		{href:'/admin',label:'CRM Dashboard',icon:LayoutDashboard},
-	]},
-	{title:'Accounts',links:[
-		{href:'/admin/users',label:'Users',icon:UsersRound},
-		{href:'/admin/sessions',label:'Account sessions',icon:Activity},
-		{href:'/admin/users?mode=Demo',label:'Demo Accounts',icon:Building2},
-		{href:'/admin/users?mode=Real',label:'Real Accounts',icon:Building2},
-		{href:'/admin/kyc',label:'KYC Verification',icon:ClipboardCheck},
-		{href:'/admin/verified-accounts',label:'Verified accounts',icon:BadgeCheck},
-		{href:'/admin/tiers',label:'Tier reviews',icon:FileCheck2},
-	]},
-	{title:'Operations',links:[
-		{href:'/admin/payments',label:'Funding',icon:ReceiptText},
-		{href:'/admin/crypto-deposits',label:'Crypto deposits',icon:ReceiptText},
-		{href:'/admin/payments?type=WITHDRAWAL',label:'Withdrawals',icon:ReceiptText},
-		{href:'/admin/approved-deposits',label:'Approved deposits',icon:ReceiptText},
-		{href:'/admin/approved-withdrawals',label:'Approved withdrawals',icon:ReceiptText},
-		{href:'/admin/settlements',label:'Settlements',icon:ReceiptText},
-		{href:'/admin/investments',label:'Investments',icon:BriefcaseBusiness},
-		{href:'/admin/community',label:'Community finance',icon:Handshake},
-		{href:'/admin/operations',label:'Orders & ledger',icon:Activity},
-		{href:'/admin/bank',label:'Platform Bank',icon:Landmark},
-		{href:'/admin/wallet',label:'Wallet operations',icon:WalletCards},
-		{href:'/admin/positions',label:'Positions',icon:BriefcaseBusiness},
-		{href:'/admin/markets',label:'Markets',icon:Settings2},
-	]},
-	{title:'Services',links:[
-		{href:'/admin/support',label:'Support',icon:MessageSquareText},
-		{href:'/admin/cards',label:'Cards',icon:CreditCard},
-		{href:'/admin/tax-services',label:'Tax services',icon:ShieldCheck},
-		{href:'/admin/news-feed',label:'News feed posts',icon:Newspaper},
-		{href:'/admin/stories',label:'Stories',icon:Radio},
-		{href:'/admin/content',label:'Client stories',icon:Radio},
-		{href:'/admin/broadcasts',label:'Broadcasts',icon:Radio},
-		{href:'/admin/notices',label:'Notices & Conditions',icon:FileCheck2},
-		{href:'/admin/waitlist',label:'Waitlist',icon:UsersRound},
-		{href:'/admin/providers',label:'Provider health',icon:Settings2},
-		{href:'/admin/receipts',label:'Receipt review',icon:ReceiptText},
-	]},
-	{title:'System',links:[
-		{href:'/admin/command-center',label:'AI & API command center',icon:Sparkles},
-		{href:'/admin/activity',label:'Activity Management',icon:Activity},
-		{href:'/admin/audit-logs',label:'Notifications & audit',icon:Bell},
-		{href:'/admin/settings',label:'Settings',icon:SlidersHorizontal},
-		{href:'/admin/deleted-items',label:'Deleted items',icon:Trash2},
-		{href:'/admin/assistant',label:'Aurevia AI activity',icon:MessageSquareText},
+	{title:'Admin dashboard',links:[
+		{href:'/admin#overview',label:'Overview',icon:LayoutDashboard},
+		{href:'/admin#users',label:'User Management',icon:UsersRound},
+		{href:'/admin#deposits',label:'Deposit Review',icon:ReceiptText},
+		{href:'/admin#withdrawals',label:'Withdrawal Review',icon:ReceiptText},
+		{href:'/admin#wallet',label:'Wallet & Ledger Management',icon:WalletCards},
+		{href:'/admin#trading',label:'Trading & Orders',icon:BriefcaseBusiness},
+		{href:'/admin#demo',label:'DEMO / REMOTE Management',icon:Building2},
+		{href:'/admin#markets',label:'Market Management',icon:Settings2},
+		{href:'/admin#security',label:'Security & Access Control',icon:ShieldCheck},
+		{href:'/admin#notifications',label:'Notifications',icon:Bell},
+		{href:'/admin#audit',label:'Audit Logs',icon:Activity},
+		{href:'/admin#settings',label:'Platform Settings',icon:SlidersHorizontal},
 	]},
 ];
 
 export default function AdminNav(){
 	const {data,status}=useSession();
 	const pathname=usePathname();
-	const searchParams=useSearchParams();
 	const router=useRouter();
 	const [open,setOpen]=useState(false);
 	const [loggingOut,setLoggingOut]=useState(false);
 	const [search,setSearch]=useState('');
 	const [searchOpen,setSearchOpen]=useState(false);
+	const [currentHash,setCurrentHash]=useState('overview');
 	const [now,setNow]=useState<Date|null>(null);
 	const [hasUnreadActivity,setHasUnreadActivity]=useState(false);
 	const latestActivityRef=useRef<string|null>(null);
-	const currentQuery=searchParams.toString();
 	const isAdmin=status==='authenticated'&&data?.user?.role==='ADMIN';
 	const matchingDestinations=search.trim()?groups.flatMap(group=>group.links
 		.filter(link=>`${link.label} ${group.title}`.toLowerCase().includes(search.trim().toLowerCase()))
 		.map(link=>({...link,group:group.title}))).slice(0,6):[];
 	const close=()=>setOpen(false);
 	const title=groups.flatMap(group=>group.links).find(link=>{
-		const [path,query]=link.href.split('?');
-		const expected=new URLSearchParams(query);
-		const actual=new URLSearchParams(currentQuery);
-		return pathname===path&&['mode','type'].every(key=>expected.get(key)===actual.get(key))&&([...expected.keys()].length>0||![...actual.keys()].some(key=>key==='mode'||key==='type'));
+		const [path,hash]=link.href.split('#');
+		return pathname===path&&currentHash===(hash||'overview');
 	})?.label||'Admin workspace';
 	const goBack=useCallback(()=>{
 		if(window.history.length>1)router.back();
@@ -93,6 +56,12 @@ export default function AdminNav(){
 	},[pathname,router]);
 
 	useEffect(()=>{setOpen(false)},[pathname]);
+	useEffect(()=>{
+		const updateHash=()=>setCurrentHash(window.location.hash.slice(1)||'overview');
+		updateHash();
+		window.addEventListener('hashchange',updateHash);
+		return()=>window.removeEventListener('hashchange',updateHash);
+	},[]);
 	useEffect(()=>{
 		const update=()=>setNow(new Date());
 		update();
@@ -111,7 +80,7 @@ export default function AdminNav(){
 				if(!active)return;
 				const latest=typeof result.latestActivityAt==='string'?result.latestActivityAt:null;
 				latestActivityRef.current=latest;
-				if(pathname==='/admin/audit-logs'){
+				if(pathname==='/admin/audit-logs'||(pathname==='/admin'&&currentHash==='audit')){
 					if(latest)localStorage.setItem(storageKey,latest);
 					setHasUnreadActivity(false);
 					return;
@@ -127,7 +96,7 @@ export default function AdminNav(){
 		const onStorage=(event:StorageEvent)=>{if(event.key===storageKey&&event.newValue)setHasUnreadActivity(Boolean(latestActivityRef.current&&latestActivityRef.current>event.newValue))};
 		window.addEventListener('storage',onStorage);
 		return()=>{active=false;window.clearInterval(timer);window.removeEventListener('storage',onStorage)};
-	},[data?.user?.id,isAdmin,pathname]);
+	},[currentHash,data?.user?.id,isAdmin,pathname]);
 	useEffect(()=>{
 		function handleBackShortcut(event:KeyboardEvent){
 			const target=event.target;
@@ -152,7 +121,7 @@ export default function AdminNav(){
 			setSearchOpen(false);
 			return;
 		}
-		router.push(`/admin/users?search=${encodeURIComponent(query)}`);
+		router.push(`/admin?search=${encodeURIComponent(query)}#users`);
 		setSearchOpen(false);
 	}
 
@@ -182,11 +151,9 @@ export default function AdminNav(){
 				{status==='loading'?<p className="admin-nav-loading" role="status">Restoring administrator session…</p>:isAdmin?<div className="admin-command-groups">{groups.map(group=><section className="admin-command-group" key={group.title} aria-label={group.title}>
 					<h2>{group.title}</h2>
 					{group.links.map(({href,label,icon:Icon})=>{
-						const [path,query]=href.split('?');
-						const expected=new URLSearchParams(query);
-						const actual=new URLSearchParams(currentQuery);
-						const isActive=pathname===path&&['mode','type'].every(key=>expected.get(key)===actual.get(key))&&([...expected.keys()].length>0||![...actual.keys()].some(key=>key==='mode'||key==='type'));
-						return <Link key={href} href={href} title={label} onClick={close} aria-current={isActive?'page':undefined}><AureviaIcon icon={Icon} size={16}/><span>{label}</span>{href==='/admin/audit-logs'&&hasUnreadActivity&&<span className="admin-unread-dot" aria-label="New admin activity"/>}</Link>;
+						const [path,hash]=href.split('#');
+						const isActive=pathname===path&&currentHash===(hash||'overview');
+						return <Link key={href} href={href} title={label} onClick={close} aria-current={isActive?'page':undefined}><AureviaIcon icon={Icon} size={16}/><span>{label}</span>{href==='/admin#audit'&&hasUnreadActivity&&<span className="admin-unread-dot" aria-label="New admin activity"/>}</Link>;
 					})}
 				</section>)}</div>:<p className="admin-nav-loading">Administrator access required</p>}
 			</nav>
@@ -212,7 +179,7 @@ export default function AdminNav(){
 			<div className="admin-topbar-meta">
 				<time className="admin-clock" dateTime={now?.toISOString()}>{now?now.toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'—'}</time>
 				<ThemeToggle/>
-				<Link href="/admin/audit-logs" className="admin-topbar-icon" aria-label={hasUnreadActivity?'View notifications and audit activity, new activity':'View notifications and audit activity'} title="Notifications & audit"><Bell size={17}/>{hasUnreadActivity&&<span className="admin-unread-dot" aria-label="New admin activity"/>}</Link>
+				<Link href="/admin#audit" className="admin-topbar-icon" aria-label={hasUnreadActivity?'View notifications and audit activity, new activity':'View notifications and audit activity'} title="Notifications & audit"><Bell size={17}/>{hasUnreadActivity&&<span className="admin-unread-dot" aria-label="New admin activity"/>}</Link>
 				<span className="admin-topbar-profile"><ProfileAvatar className="admin-profile-avatar" size={30} alt="Administrator profile picture"/><span><b>{data?.user?.name||'Administrator'}</b><small>ADMIN</small></span></span>
 			</div>
 		</header>

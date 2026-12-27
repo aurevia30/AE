@@ -102,7 +102,7 @@ export default function AdminCryptoDepositPanel(){
 		catch(exception){setError(exception instanceof Error?exception.message:'Payment evidence is unavailable.')}
 	}
 
-	return <main className="account-page admin-wallet-operations">
+	return <div className="account-page admin-wallet-operations">
 		<header className="account-heading"><div><span className="account-kicker">ADMIN · CRYPTO MANUAL REVIEW</span><h1>Crypto deposits</h1><p>Manage receiving addresses and review submitted deposits.</p></div><button type="button" className="icon-action" aria-label="Refresh crypto deposits" onClick={()=>void load()}><RefreshCw size={15}/></button></header>
 		{error&&<div className="account-callout mb-3" role="alert">{error}</div>}
 		{message&&<div className="account-callout mb-3" role="status">{message}</div>}
@@ -136,5 +136,5 @@ export default function AdminCryptoDepositPanel(){
 				{deposits.length===0&&<p className="account-panel-subtitle">No crypto deposit submissions.</p>}
 			</section>
 		</div>
-	</main>;
+	</div>;
 }

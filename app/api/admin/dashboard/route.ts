@@ -13,6 +13,7 @@ const includedInvestmentStatuses=[InvestmentStatus.ACTIVE,InvestmentStatus.PAUSE
 const activeKycStatuses=[KycStatus.PENDING,KycStatus.APPROVED,KycStatus.REJECTED,KycStatus.NEEDS_CHANGES];
 
 type DailyFundingRow={day:Date;type:FundingType;amount:Prisma.Decimal};
+type WalletBalanceRow={accountMode:AccountMode;currency:string;balance:Prisma.Decimal};
 
 function dayKey(date:Date){
 	return date.toISOString().slice(0,10);
@@ -57,17 +58,19 @@ export async function GET(){
 
 		const [
 			totalUsers,newUsersCurrent,newUsersPrevious,
-			kycGroups,accountModeGroups,
+			kycGroups,accountModeGroups,userStatusGroups,
 			depositsTotal,withdrawalsTotal,investmentsTotal,
 			investmentsCurrent,investmentsPrevious,
 			fundingDays,recentUsers,recentActivity,archivedActivity,dismissedActivity,
 			pendingDeposits,pendingWithdrawals,pendingKycCases,pendingTierReviews,openSupportCases,activityVisibility,
+			walletBalances,completedFundingTransactions,completedWalletTransactions,recentTradingActivity,failedLoginEvents,restrictedAccounts,
 		]=await Promise.all([
-			db.user.count({where:activeUsersWhere}),
+			db.user.count({where:{role:'USER'}}),
 			db.user.count({where:{...activeUsersWhere,createdAt:{gte:currentWeekStart,lt:tomorrow}}}),
 			db.user.count({where:{...activeUsersWhere,createdAt:{gte:previousWeekStart,lt:previousWeekEnd}}}),
 			db.user.groupBy({by:['kycStatus'],where:{...activeUsersWhere,kycStatus:{in:activeKycStatuses}},_count:{_all:true}}),
 			db.user.groupBy({by:['accountMode'],where:activeUsersWhere,_count:{_all:true}}),
+			db.user.groupBy({by:['status'],where:{role:'USER'},_count:{_all:true}}),
 			db.fundingRequest.aggregate({where:depositsWhere,_sum:{amount:true}}),
 			db.fundingRequest.aggregate({where:withdrawalsWhere,_sum:{amount:true}}),
 			db.investmentRequest.aggregate({where:investmentsWhere,_sum:{amount:true}}),
@@ -124,6 +127,24 @@ export async function GET(){
 			db.tierUpgradeRequest.count({where:{status:TierUpgradeStatus.PENDING_REVIEW}}),
 			db.supportConversation.count({where:{status:{in:[SupportStatus.OPEN,SupportStatus.IN_REVIEW,SupportStatus.AWAITING_ADMIN]}}}),
 			db.systemSetting.findUnique({where:{key:ADMIN_DASHBOARD_ACTIVITY_VISIBLE_SETTING},select:{value:true}}),
+			db.$queryRaw<WalletBalanceRow[]>(Prisma.sql`
+				SELECT account."accountMode" AS "accountMode", account."currency" AS "currency",
+					COALESCE(SUM(CASE WHEN entry."type" = 'CREDIT' THEN entry."amount" ELSE -entry."amount" END), 0) AS "balance"
+				FROM "LedgerAccount" AS account
+				LEFT JOIN "LedgerEntry" AS entry ON entry."accountId" = account."id"
+				WHERE account."userId" IS NOT NULL
+				GROUP BY account."accountMode", account."currency"
+				ORDER BY account."accountMode", account."currency"
+			`),
+			db.fundingRequest.count({where:{status:FundingStatus.COMPLETED}}),
+			db.walletOperation.count({where:{status:'COMPLETED'}}),
+			db.order.findMany({
+				select:{id:true,side:true,type:true,status:true,accountMode:true,quantity:true,createdAt:true,user:{select:{name:true,email:true}},instrument:{select:{symbol:true}}},
+				orderBy:{createdAt:'desc'},
+				take:8,
+			}),
+			db.auditLog.count({where:{action:'LOGIN_FAILED',createdAt:{gte:activityCutoff}}}),
+			db.user.count({where:{role:'USER',accountRestricted:true,status:{notIn:[UserStatus.CLOSED,UserStatus.DELETED]}}}),
 		]);
 
 		const kyc={verified:0,pending:0,rejected:0};
@@ -134,6 +155,12 @@ export async function GET(){
 		}
 		const accountTypes={DEMO:0,REAL:0};
 		for(const row of accountModeGroups)accountTypes[row.accountMode]=row._count._all;
+		const userStatuses={active:0,suspended:0,frozen:0};
+		for(const row of userStatusGroups){
+			if(row.status===UserStatus.ACTIVE)userStatuses.active=row._count._all;
+			else if(row.status===UserStatus.SUSPENDED)userStatuses.suspended=row._count._all;
+			else if(row.status===UserStatus.FROZEN)userStatuses.frozen=row._count._all;
+		}
 
 		const days=new Map<string,{depositsUsd:number;withdrawalsUsd:number}>();
 		for(let offset=13;offset>=0;offset--){
@@ -160,7 +187,7 @@ export async function GET(){
 		return NextResponse.json({
 			generatedAt:now.toISOString(),
 			metrics:{
-				users:{total:totalUsers,newThisWeek:newUsersCurrent,previousWeek:newUsersPrevious},
+				users:{total:totalUsers,active:userStatuses.active,suspended:userStatuses.suspended,frozen:userStatuses.frozen,newThisWeek:newUsersCurrent,previousWeek:newUsersPrevious},
 				deposits:{
 					totalUsd:(depositsTotal._sum.amount??new Prisma.Decimal(0)).toFixed(2),
 					last7DaysUsd:currentDeposits.toFixed(2),
@@ -181,6 +208,20 @@ export async function GET(){
 			kyc,
 			accountTypes,
 			queues:{pendingDeposits,pendingWithdrawals,pendingKycCases,pendingTierReviews,openSupportCases},
+			walletBalances:walletBalances.map(row=>({accountMode:row.accountMode,currency:row.currency,balance:row.balance.toString()})),
+			completedTransactions:completedFundingTransactions+completedWalletTransactions,
+			recentTradingActivity:recentTradingActivity.map(order=>({
+				id:order.id,
+				user:order.user.name||order.user.email,
+				symbol:order.instrument.symbol,
+				side:order.side,
+				type:order.type,
+				status:order.status,
+				accountMode:order.accountMode,
+				quantity:order.quantity.toString(),
+				createdAt:order.createdAt.toISOString(),
+			})),
+			securityAlerts:{failedSignIns:failedLoginEvents,restrictedAccounts},
 			recentUsers:recentUsers.map(({avatarKey,...user})=>({...user,hasAvatar:Boolean(avatarKey)})),
 			recentActivity,
 			archivedActivity,

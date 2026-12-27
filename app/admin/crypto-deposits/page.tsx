@@ -7,5 +7,5 @@ export const dynamic='force-dynamic';
 
 export default async function AdminCryptoDepositsPage(){
 	try{await requireAdmin()}catch{redirect('/admin/login')}
-	return <div data-section="admin-crypto-deposits"><AdminNav/><AdminCryptoDepositPanel/></div>;
+	return <div data-section="admin-crypto-deposits"><AdminNav/><main className="admin-panel-route"><AdminCryptoDepositPanel/></main></div>;
 }

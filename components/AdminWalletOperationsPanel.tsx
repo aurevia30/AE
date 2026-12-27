@@ -110,7 +110,7 @@ export default function AdminWalletOperationsPanel(){
 		finally{setBusy(false)}
 	}
 
-	return <main className="account-page admin-wallet-operations">
+	return <div className="account-page admin-wallet-operations">
 		<header className="account-heading"><div><span className="account-kicker">ADMIN · INTERNAL LEDGER</span><h1>Wallet operations</h1><p>Manage internal payees, fee and limit policies, refunds, and ledger reconciliation. No financial provider or external payment rail is enabled.</p></div><button type="button" className="icon-action" aria-label="Refresh wallet operations" onClick={()=>void load()}><RefreshCw size={15}/></button></header>
 		{error&&<div className="account-callout mb-3" role="alert">{error}</div>}
 		{message&&<div className="account-callout mb-3" role="status"><CheckCircle2 size={16}/>{message}</div>}
@@ -145,5 +145,5 @@ export default function AdminWalletOperationsPanel(){
 			{schedules.length?<div className="transaction-history-list">{schedules.map(schedule=><div className="transaction-history-row" key={schedule.id}><span className="transaction-history-icon is-withdrawal"><WalletCards size={17}/></span><span className="transaction-history-main"><b>{schedule.description}</b><small>{schedule.user.name||schedule.user.email} · {schedule.accountMode} · {schedule.frequency} · {schedule.runCount}{schedule.maximumRuns?`/${schedule.maximumRuns}`:''} runs · next {new Date(schedule.nextRunAt).toLocaleString()}</small><time>{schedule.payee?.name||schedule.counterpartyUser?.aureviaExchangeId||schedule.user.email}</time></span><span className="transaction-history-amount">{schedule.amount} {schedule.currency}<small>{schedule.type.replaceAll('_',' ')} · {schedule.active?'ACTIVE':'INACTIVE'}</small>{schedule.active&&<button type="button" className="text-link" disabled={busy||scheduleAuditNote.trim().length<3} onClick={()=>void cancelSchedule(schedule)}>Cancel recurring deduction</button>}</span></div>)}</div>:<p className="account-panel-subtitle">No recurring wallet deductions have been scheduled.</p>}
 			<p className="account-panel-subtitle mt-3">Recurring subscriptions and scheduled payments are internal-only ledger deductions. Administrator cancellation is audited; it does not cancel any service outside Aurevia.</p>
 		</section>
-	</main>;
+	</div>;
 }

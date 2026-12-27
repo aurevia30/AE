@@ -162,7 +162,7 @@ export default function AdminDirectDepositPanel(){
 		}
 	}
 
-	return <main className="account-page admin-direct-deposit">
+	return <div className="account-page admin-direct-deposit">
 		<header className="account-heading"><div><span className="account-kicker">ADMIN · WALLET MANAGEMENT</span><h1>Direct User Deposit</h1><p>Credit an eligible Aurevia wallet immediately through the centralized ledger. This does not create or alter a user deposit request.</p></div></header>
 		{error&&<div className="account-callout mb-3" role="alert">{error}</div>}
 		{message&&<div className="account-callout mb-3" role="status"><CheckCircle2 size={16}/>{message}</div>}
@@ -224,5 +224,5 @@ export default function AdminDirectDepositPanel(){
 				{history.map(row=><tr key={row.id} className="border-b border-white/5 align-top"><td className="p-2"><b>{row.reference}</b><small className="mt-1 block">{row.user.name} · {row.user.email||row.user.accountIdentifier}</small><small className="block opacity-60">{row.user.id}</small>{row.internalReference&&<small className="block opacity-60">Internal ref: {row.internalReference}</small>}</td><td className="p-2 font-semibold">{money(row.amount,row.currency)}</td><td className="p-2">{row.previousBalance===null||row.newBalance===null?'—':`${money(row.previousBalance,row.currency)} → ${money(row.newBalance,row.currency)}`}</td><td className="p-2">{row.admin?.name||row.admin?.email||'—'}<small className="mt-1 block opacity-70">{row.reason||'No reason supplied'}</small></td><td className="p-2"><time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString()}</time><small className="mt-1 block">{row.status==='COMPLETED'?'SUCCESSFUL':row.status}</small></td></tr>)}
 			</tbody></table></div>:<p className="account-panel-subtitle">No direct deposits match these filters.</p>}
 		</section>
-	</main>;
+	</div>;
 }

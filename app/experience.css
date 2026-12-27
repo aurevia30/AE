@@ -6981,3 +6981,84 @@ body:has(.admin-shell-chrome) main.account-page{padding-top:112px}
 	.settings-app-preferences .input,.settings-preferences .input{font-size:16px}
 	.settings-preferences-intro{padding:17px}
 }
+
+.admin-dashboard-page .admin-section-tabs{display:flex;gap:6px;margin:0 0 18px;padding:4px;overflow-x:auto;border:1px solid rgba(212,167,44,.15);border-radius:9px;background:rgba(7,16,11,.72);scrollbar-width:thin}
+.admin-dashboard-page .admin-section-tabs button{min-height:40px;flex:none;padding:0 12px;border:1px solid transparent;border-radius:6px;background:transparent;color:#9ba79d;font:inherit;font-size:10px;white-space:nowrap;cursor:pointer}
+.admin-dashboard-page .admin-section-tabs button[aria-selected="true"]{border-color:rgba(212,167,44,.32);background:linear-gradient(135deg,rgba(212,167,44,.18),rgba(212,167,44,.07));color:#f1df9e}
+.admin-dashboard-page .admin-section-tabs button:hover,.admin-dashboard-page .admin-section-tabs button:focus-visible{border-color:rgba(212,167,44,.3);color:#f1df9e;outline:none}
+.admin-dashboard-page .admin-dashboard-shortcuts button{display:grid;width:34px;height:34px;place-items:center;border:1px solid rgba(212,167,44,.18);border-radius:4px;background:rgba(255,255,255,.025);color:#c9b361;cursor:pointer}
+.admin-dashboard-page .admin-dashboard-shortcuts button:hover,.admin-dashboard-page .admin-dashboard-shortcuts button:focus-visible{border-color:rgba(212,167,44,.5);background:rgba(212,167,44,.09);color:#f0d98c;outline:none}
+.admin-dashboard-page .admin-workspace-content{display:grid;gap:14px;min-width:0}
+.admin-dashboard-page .admin-workspace-content>.account-page,.admin-dashboard-page .admin-workspace-disclosure-content .account-page{width:100%;max-width:none;min-height:0;margin:0;padding:0}
+.admin-workspace-disclosure{min-width:0;overflow:hidden;border:1px solid rgba(212,167,44,.14);border-radius:8px;background:linear-gradient(145deg,rgba(18,34,25,.94),rgba(8,17,12,.97))}
+.admin-workspace-disclosure>summary{display:flex;min-height:64px;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;color:#e8ede6;list-style:none;cursor:pointer}
+.admin-workspace-disclosure>summary::-webkit-details-marker{display:none}
+.admin-workspace-disclosure>summary>span{display:grid;gap:4px}
+.admin-workspace-disclosure>summary b{font-size:12px;font-weight:650}
+.admin-workspace-disclosure>summary small{color:#929f96;font-size:10px;line-height:1.45}
+.admin-workspace-disclosure>summary>svg{flex:none;color:#c9ae59;transition:transform .16s ease}
+.admin-workspace-disclosure[open]>summary>svg{transform:rotate(90deg)}
+.admin-workspace-disclosure-content{display:grid;gap:14px;padding:0 14px 14px}
+.admin-workspace-content>.account-heading{margin:0 0 2px}
+.admin-workspace-content>.account-heading h2{margin:6px 0 0;color:#f0f1e9;font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:clamp(22px,2vw,30px);font-weight:400}
+.admin-security-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.admin-security-summary>div{display:grid;gap:5px;padding:12px;border:1px solid rgba(255,255,255,.07);border-radius:6px;background:rgba(255,255,255,.025)}
+.admin-security-summary b{color:#f1f2eb;font-size:23px;font-variant-numeric:tabular-nums}
+.admin-security-summary span{color:#929f96;font-size:9px}
+.admin-wallet-balance-list{display:grid;gap:7px}
+.admin-wallet-balance-list>div{display:grid;grid-template-columns:auto minmax(35px,.4fr) minmax(0,1fr);align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.admin-wallet-balance-list>div>strong{text-align:right;color:#e8ede6;font-size:12px;font-variant-numeric:tabular-nums}
+.admin-wallet-balance-list>div>b{color:#aeb8af;font-size:10px}
+.admin-dashboard-page .admin-panel-link,.admin-dashboard-page .admin-row-action,.admin-dashboard-page .admin-user-link{border:0;background:none;font:inherit;cursor:pointer}
+.admin-dashboard-page .admin-panel-link,.admin-dashboard-page .admin-row-action{padding:4px}
+.admin-dashboard-page .admin-user-link{padding:0;text-align:left}
+.admin-work-queue-item{font:inherit;text-align:left;cursor:pointer}
+.admin-instrument-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:15px 0}
+.admin-instrument-form .btn{align-self:end}
+.admin-panel-route>.account-page{width:100%;max-width:none;min-height:0;margin:0;padding:0}
+@media(max-width:960px){
+	.admin-dashboard-main-grid{grid-template-columns:minmax(0,1fr)}
+	.admin-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+	.admin-instrument-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+	.admin-dashboard-page .admin-dashboard-heading{align-items:flex-start;flex-direction:column}
+	.admin-dashboard-page .admin-dashboard-header-actions{width:100%;justify-content:space-between}
+	.admin-dashboard-page .admin-section-tabs{margin-inline:-2px}
+	.admin-dashboard-page .admin-section-tabs button{min-height:42px;padding-inline:10px}
+	.admin-dashboard-page .admin-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+	.admin-dashboard-page .admin-dashboard-main-grid,.admin-dashboard-page .admin-dashboard-bottom-grid{grid-template-columns:minmax(0,1fr)}
+	.admin-dashboard-page .admin-quick-actions{align-items:flex-start;flex-direction:column}
+	.admin-dashboard-page .admin-quick-action-list{justify-content:flex-start}
+	.admin-dashboard-page .admin-wallet-balance-list>div{grid-template-columns:auto minmax(30px,.4fr) minmax(0,1fr);gap:7px}
+	.admin-dashboard-page .admin-wallet-balance-list>div>strong{font-size:11px}
+	.admin-instrument-form{grid-template-columns:minmax(0,1fr)}
+	.admin-workspace-disclosure-content{padding-inline:9px}
+}
+@media(max-width:900px){
+	.admin-sidebar{visibility:hidden;transform:translateX(-102%);transition:transform .2s ease,visibility .2s}
+	.admin-sidebar.is-open{visibility:visible;transform:translateX(0)}
+	.admin-sidebar-backdrop{position:fixed;inset:0;z-index:101;display:block;border:0;background:rgba(0,0,0,.58)}
+	.admin-topbar{left:0;min-height:64px;gap:10px;padding:8px 12px}
+	.admin-menu-button{display:grid;flex:none}
+	.admin-back-button{display:none}
+	body:has(.admin-shell-chrome) main{width:100%;margin-left:0;padding:82px 18px 34px}
+	body:has(.admin-shell-chrome) main.account-page{width:100%;margin:0;padding:82px 18px 34px}
+	.admin-topbar-heading{min-width:100px}
+	.admin-global-search{max-width:none}
+}
+@media(max-width:560px){
+	.admin-topbar{gap:7px;padding-inline:9px}
+	.admin-topbar-heading>span,.admin-topbar-meta>.admin-topbar-profile{display:none}
+	.admin-topbar-heading b{max-width:105px}
+	.admin-global-search{flex:1}
+	.admin-global-search input{min-width:0}
+	.admin-global-search>button{display:none}
+	.admin-topbar-meta{gap:7px}
+	.admin-clock,.admin-topbar-meta>.theme-toggle{display:none}
+	body:has(.admin-shell-chrome) main,body:has(.admin-shell-chrome) main.account-page{padding-inline:12px}
+	.admin-dashboard-page .admin-dashboard-shortcuts{display:none}
+	.admin-dashboard-page .admin-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+	.admin-dashboard-page .admin-metric-card{padding:12px}
+	.admin-dashboard-page .admin-metric-bottom{font-size:8px}
+}

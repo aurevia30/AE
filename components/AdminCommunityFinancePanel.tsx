@@ -84,7 +84,7 @@ export default function AdminCommunityFinancePanel(){
 		finally{setBusy('')}
 	}
 
-	return <main className="account-page admin-community-page">
+	return <div className="account-page admin-community-page">
 		<header className="account-heading"><div><span className="account-kicker">ADMINISTRATION · COMMUNITY FINANCE</span><h1>Community Finance</h1><p>Manage campaigns and loan requests using Aurevia’s internal Real ledger. No external disbursement or repayment is represented.</p></div><button className="icon-action" type="button" aria-label="Refresh community records" disabled={loading} onClick={()=>void load()}><RefreshCw size={16}/></button></header>
 		{error&&<div className="account-callout mb-4" role="alert">{error}</div>}
 		{message&&<div className="admin-community-message" role="status">{message}</div>}
@@ -142,5 +142,5 @@ export default function AdminCommunityFinancePanel(){
 			{!loading&&!loans.length&&<p className="account-empty">No loan applications have been submitted.</p>}</div>
 		</section>
 		{loading&&<p className="muted" role="status">Refreshing finance records…</p>}
-	</main>;
+	</div>;
 }
