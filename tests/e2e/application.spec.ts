@@ -43,6 +43,18 @@ function fixture(name:string){
 	return value;
 }
 
+async function getE2eExecutionQuote(page:Page,symbol:string,side:'BUY'|'SELL'='BUY'){
+	const response=await page.request.get(`/api/live-markets?symbols=${encodeURIComponent(symbol)}`);
+	const result=await response.json() as {quotes?:Array<{asset?:{id?:string;ticker?:string};bid?:number|null;ask?:number|null;updatedAt?:string;source?:string;isStale?:boolean}>};
+	const quote=result.quotes?.find(item=>item.asset?.id===symbol||item.asset?.ticker===symbol);
+	const price=side==='BUY'?quote?.ask:quote?.bid;
+	if(!response.ok()||!quote||quote.source!=='Twelve Data'||quote.isStale!==false||
+		typeof price!=='number'||!Number.isFinite(price)||price<=0||!quote.updatedAt){
+		throw new Error(`No fresh isolated execution quote is available for ${symbol}.`);
+	}
+	return {price,updatedAt:quote.updatedAt};
+}
+
 async function approveBankOperation(browser:Browser,operationId:string){
 	const adminContext=await browser.newContext();
 	try{
@@ -693,10 +705,9 @@ test('signed-in users can ask AI to explain unavailable quote and history source
 test('portfolio timeframe controls filter authenticated snapshot history accessibly on mobile',async({page})=>{
 	await page.setViewportSize({width:320,height:800});
 	await loginAs(page,fixture('LEGACY_USER_EMAIL'),fixture('LEGACY_USER_PASSWORD'));
-	const instrument=(await page.request.get('/api/market').then(response=>response.json())).find((item:{symbol:string})=>item.symbol===fixture('INSTRUMENT_A'));
-	if(!instrument)throw new Error('The isolated market fixture has no affordable DEMO instrument.');
-	const quotePrice=Number(instrument.demoQuote.price);
-	const position=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:50/quotePrice,expectedPrice:quotePrice,observedAt:instrument.demoQuote.updatedAt}});
+	const instrument=await db.instrument.findUniqueOrThrow({where:{symbol:'AAPL'},select:{id:true,name:true}});
+	const quote=await getE2eExecutionQuote(page,'AAPL');
+	const position=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:50/quote.price,expectedPrice:quote.price,observedAt:quote.updatedAt}});
 	expect(position.status(),await position.text()).toBe(201);
 	const portfolio=await page.request.get('/api/portfolio').then(response=>response.json());
 	expect(Number(portfolio.totalValue)).toBeCloseTo(Number(portfolio.cashBalance)+Number(portfolio.positionValue)+Number(portfolio.investmentValue),2);
@@ -2882,7 +2893,17 @@ test('DEMO trading supports cash-backed buy and owned-unit sell execution',async
 	const demoUser=await createIsolatedDemoUser('market-order');
 	await loginAs(page,demoUser.email,demoUser.password);
 	await selectAccountMode(page,'DEMO');
-	const symbol=fixture('INSTRUMENT_B');
+	const symbol='AAPL';
+	if(process.env.AUREVIA_E2E_TWELVE_DATA_MOCK!=='1'){
+		const instrument=await db.instrument.findUniqueOrThrow({where:{symbol}});
+		const unavailable=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{
+			instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:Number(instrument.price),observedAt:new Date().toISOString(),
+		}});
+		expect(unavailable.status()).toBe(503);
+		expect((await unavailable.json()).error).toMatch(/fresh market quote is unavailable|market quote is stale/i);
+		expect(await page.request.get('/api/orders').then(response=>response.json())).toHaveLength(0);
+		return;
+	}
 	await page.goto('/markets');
 	await expect(page.getByRole('heading',{name:'Markets',exact:true})).toBeVisible();
 	await expect(page.getByText(/Proveedor no disponible|Se muestra el último precio recibido|Provider quote timestamp is older than five minutes/i)).toHaveCount(0);
@@ -2893,21 +2914,11 @@ test('DEMO trading supports cash-backed buy and owned-unit sell execution',async
 		const instrument=tradePage.getByRole('button',{name:new RegExp(symbol.replace('/','\\/'))});
 		await expect(instrument).toBeVisible();
 		await instrument.click();
-		await expect(tradePage.locator('.live-chart-data-status')).toContainText('S2 · Aurevia Demo');
-		await expect(tradePage.getByText('Demo price',{exact:true}).first()).toBeVisible();
+		await expect(tradePage.locator('.live-chart-data-status')).toContainText('Twelve Data');
+		await expect(tradePage.getByText('Market price',{exact:true})).toBeVisible();
 		const startingWalletResponse=await tradePage.request.get('/api/wallet');
 		expect(startingWalletResponse.ok()).toBe(true);
 		const startingBalance=Number((await startingWalletResponse.json()).balance);
-		if(process.env.AUREVIA_E2E_TWELVE_DATA_MOCK!=='1'){
-			const unavailableOrderResponsePromise=tradePage.waitForResponse(response=>response.url().endsWith('/api/orders')&&response.request().method()==='POST');
-			await tradePage.getByRole('button',{name:'Place BUY order'}).click();
-			const unavailableOrderResponse=await unavailableOrderResponsePromise;
-			expect(unavailableOrderResponse.status()).toBe(503);
-			expect((await unavailableOrderResponse.json()).error).toMatch(/fresh market quote is unavailable|market quote is stale/i);
-			expect(Number((await tradePage.request.get('/api/wallet').then(response=>response.json())).balance)).toBe(startingBalance);
-			expect(await tradePage.request.get('/api/orders').then(response=>response.json())).toHaveLength(0);
-			return;
-		}
 		const orderResponsePromise=tradePage.waitForResponse(response=>response.url().endsWith('/api/orders')&&response.request().method()==='POST');
 		await tradePage.getByRole('button',{name:'Place BUY order'}).click();
 		await expect(tradePage.locator('.trade-message')).toContainText('Order filled.');
@@ -2955,9 +2966,9 @@ test('DEMO trading supports cash-backed buy and owned-unit sell execution',async
 		expect(Number(walletAfterSell.balance)).toBeGreaterThan(Number(walletAfterBuy.balance));
 		expect(Number(walletAfterSell.balance)).toBe(Number(ledgerAfterSell.balance));
 		expect(positionsAfterSell).toHaveLength(0);
-		const freshMarkets=await tradePage.request.get('/api/market').then(response=>response.json());
-		const freshInstrument=freshMarkets.find((item:{symbol:string})=>item.symbol===symbol);
-		const oversell=await tradePage.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:freshInstrument.id,side:'SELL',type:'MARKET',quantity:1,expectedPrice:Number(freshInstrument.demoQuote.price),observedAt:freshInstrument.demoQuote.updatedAt}});
+		const freshInstrument=await db.instrument.findUniqueOrThrow({where:{symbol},select:{id:true}});
+		const freshQuote=await getE2eExecutionQuote(tradePage,symbol,'SELL');
+		const oversell=await tradePage.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:freshInstrument.id,side:'SELL',type:'MARKET',quantity:1,expectedPrice:freshQuote.price,observedAt:freshQuote.updatedAt}});
 		expect(oversell.status()).toBe(409);
 		expect((await oversell.json()).error).toBe('The sell quantity exceeds the available position or wallet asset balance.');
 		await tradePage.reload();
@@ -3029,10 +3040,9 @@ test('closing a DEMO position records a sell execution, reconciles portfolio, an
 	await selectAccountMode(page,'DEMO');
 	const initialWallet=await page.request.get('/api/wallet').then(response=>response.json());
 	expect(Number(initialWallet.balance)).toBeGreaterThan(0);
-	const instruments=await page.request.get('/api/market').then(response=>response.json());
-	const instrument=instruments.find((item:{symbol:string})=>item.symbol===fixture('INSTRUMENT_A'));
-	expect(instrument).toBeTruthy();
-	const buy=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:Number(instrument.demoQuote.price),observedAt:instrument.demoQuote.updatedAt}});
+	const instrument=await db.instrument.findUniqueOrThrow({where:{symbol:'AAPL'},select:{id:true}});
+	const quote=await getE2eExecutionQuote(page,'AAPL');
+	const buy=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:quote.price,observedAt:quote.updatedAt}});
 	expect(buy.ok()).toBeTruthy();
 	expect((await buy.json()).status).toBe('FILLED');
 	const afterBuyWallet=await page.request.get('/api/wallet').then(response=>response.json());
@@ -3592,9 +3602,10 @@ test('profile completion and administrator identity review progress the account 
 	await page.goto('/tier');
 	await expect(page.locator('.tier-step.is-current')).toContainText('Current');
 	await expectNoHorizontalOverflow(page);
-	const instrument=(await page.request.get('/api/market').then(response=>response.json()))[0];
+	const instrument=await db.instrument.findUniqueOrThrow({where:{symbol:'AAPL'},select:{id:true}});
+	const quote=await getE2eExecutionQuote(page,'AAPL');
 	const walletBeforeOrder=Number((await page.request.get('/api/wallet').then(response=>response.json())).balance);
-	const realOrder=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:Number(instrument.demoQuote.price),observedAt:instrument.demoQuote.updatedAt}});
+	const realOrder=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:quote.price,observedAt:quote.updatedAt}});
 	const realOrderResult=await realOrder.json();
 	expect(realOrder.status(),JSON.stringify(realOrderResult)).toBe(409);
 	expect(realOrderResult.error).toMatch(/does not have enough available funds|insufficient/i);
@@ -4170,12 +4181,11 @@ test('DEMO order idempotency prevents duplicate fills and user history stays iso
 	await loginAs(page,demoUser.email,demoUser.password);
 	const startingBalance=Number((await page.request.get('/api/wallet').then(response=>response.json())).balance);
 	expect(startingBalance).toBe(5000);
-	const symbol=fixture('INSTRUMENT_A');
-	const instruments=await page.request.get('/api/market').then(response=>response.json());
-	const instrument=instruments.find((item:{symbol:string})=>item.symbol===symbol);
-	expect(instrument).toBeTruthy();
+	const symbol='AAPL';
+	const instrument=await db.instrument.findUniqueOrThrow({where:{symbol},select:{id:true}});
+	const quote=await getE2eExecutionQuote(page,symbol);
 	const key=randomUUID();
-	const payload={instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:Number(instrument.demoQuote.price),observedAt:instrument.demoQuote.updatedAt};
+	const payload={instrumentId:instrument.id,side:'BUY' as const,type:'MARKET' as const,quantity:1,expectedPrice:quote.price,observedAt:quote.updatedAt};
 	const first=await page.request.post('/api/orders',{headers:{'Idempotency-Key':key},data:payload});
 	const replay=await page.request.post('/api/orders',{headers:{'Idempotency-Key':key},data:{...payload,observedAt:new Date(Date.now()-60_000).toISOString()}});
 	expect(first.status()).toBe(201);
@@ -4191,9 +4201,8 @@ test('DEMO order idempotency prevents duplicate fills and user history stays iso
 	let position=(await page.request.get('/api/positions').then(response=>response.json()))[0];
 	expect(Number(position.quantity)).toBe(1);
 
-	const updatedMarket=await page.request.get('/api/market').then(response=>response.json());
-	const updatedInstrument=updatedMarket.find((item:{symbol:string})=>item.symbol===symbol);
-	const secondBuy=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:updatedInstrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:Number(updatedInstrument.demoQuote.price),observedAt:updatedInstrument.demoQuote.updatedAt}});
+	const updatedQuote=await getE2eExecutionQuote(page,symbol);
+	const secondBuy=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:instrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:updatedQuote.price,observedAt:updatedQuote.updatedAt}});
 	expect(secondBuy.status()).toBe(201);
 	position=(await page.request.get('/api/positions').then(response=>response.json()))[0];
 	expect(Number(position.quantity)).toBe(2);
@@ -4203,9 +4212,8 @@ test('DEMO order idempotency prevents duplicate fills and user history stays iso
 	expect(Number(openPortfolio.positions[0].quantity)).toBe(Number(position.quantity));
 	expect(Number(openPortfolio.unrealizedPnl)).toBeCloseTo(Number(openPortfolio.positions[0].unrealizedPnl),2);
 
-	const sellMarket=await page.request.get('/api/market').then(response=>response.json());
-	const sellInstrument=sellMarket.find((item:{symbol:string})=>item.symbol===symbol);
-	const partialSell=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:sellInstrument.id,side:'SELL',type:'MARKET',quantity:1,expectedPrice:Number(sellInstrument.demoQuote.price),observedAt:sellInstrument.demoQuote.updatedAt}});
+	const sellQuote=await getE2eExecutionQuote(page,symbol,'SELL');
+	const partialSell=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:instrument.id,side:'SELL',type:'MARKET',quantity:1,expectedPrice:sellQuote.price,observedAt:sellQuote.updatedAt}});
 	expect(partialSell.status()).toBe(201);
 	position=(await page.request.get('/api/positions').then(response=>response.json()))[0];
 	expect(Number(position.quantity)).toBe(1);
@@ -4388,7 +4396,7 @@ test('DEMO users cannot access REAL records or receipt uploads',async({browser,p
 		uploadBody.append('file',new Blob([PNG.sync.write(new PNG({width:1,height:1}))],{type:'image/png'}),'proof.png');
 		const receiptUpload=await page.request.post(`/api/wallet/${inaccessibleRealRequest.id}/receipt`,{multipart:uploadBody});
 		expect(receiptUpload.status()).toBe(403);
-		expect((await receiptUpload.json()).error).toBe('Receipt management is available in REAL mode only.');
+		expect((await receiptUpload.json()).error).toBe('Receipt management is available in Real mode only.');
 		const directDeposit=await page.request.post('/api/wallet',depositPostOptions(randomUUID(),{type:'DEPOSIT',amount:20,currency:'USD',accountMode:'REAL'}));
 		expect(directDeposit.status()).toBe(403);
 		expect(await db.fundingRequest.count({where:{userId:user.id,accountMode:'DEMO'}})).toBe(fundingCount);

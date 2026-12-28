@@ -454,7 +454,8 @@ export default function WalletExperience(){
 			</details>}
 		</>}
 		{workflow&&<Link className="wallet-back-link" href="/wallet"><ArrowRight size={15}/> Back to wallet overview</Link>}
-		{workflow&&type==='DEPOSIT'&&<WalletDepositWorkflow onSubmitted={()=>void load()}/>}
+		{workflow&&type==='DEPOSIT'&&activeMode==='REAL'&&<WalletDepositWorkflow onSubmitted={()=>void load()}/>}
+		{workflow&&type==='DEPOSIT'&&activeMode==='DEMO'&&<div className="account-callout account-mode-notice" role="status">Deposits and withdrawals are available in Real Mode only.</div>}
 		{showWithdrawalWorkflow&&<WalletWithdrawalWorkflow onSubmitted={()=>void load()}/>}
 		{showWithdrawalWorkflow&&<div hidden>
 		{realWithdrawalBlocked&&<div className="account-callout account-mode-notice"><span>{profile?.accountRestricted?translate('accountRestrictedNotice'):translate('withdrawalDisabled')}{profile?.restrictionReason?` ${profile.restrictionReason}`:''}</span><Link className="text-link" href="/support">{translate('contactSupportAction')}</Link></div>}
