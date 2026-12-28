@@ -7,8 +7,17 @@ const blockedPrefixes=[
 	'TWILIO_',
 	'TERMII_',
 	'NEXOTP_',
+	'NUANCE_',
+	'DIDIT_',
+	'TATUM_',
+	'FREE_AI_',
+	'CLINE_',
+	'QVERIS_',
 	'AKEDLY_',
 	'PAYMENT_',
+	'CRYPTO_',
+	'STAGING_',
+	'POSTGRES_',
 	'ALPACA_',
 	'TIINGO_',
 	'TWELVE_DATA_',
@@ -32,11 +41,18 @@ const blockedPrefixes=[
 	'SUPABASE_',
 	'KYC_SUPABASE_',
 	'KYC_',
+	'NEXT_PUBLIC_SUPABASE_',
+	'STORAGE_ENCRYPTION_',
 ];
 
 const blockedVariables=[
 	'AUREVIA_GNEWS_ALLOW_PRODUCTION',
 	'NEXT_PUBLIC_VAPID_PUBLIC_KEY',
+	'AI_SECRETS_ENCRYPTION_KEY',
+	'JWT_SECRET',
+	'PUSH_SUBSCRIPTION_ENCRYPTION_KEY',
+	'TOTP_ENCRYPTION_KEY',
+	'WITHDRAWAL_DESTINATION_ENCRYPTION_KEY',
 ];
 
 export function isolateExternalProviderEnvironment(environment){

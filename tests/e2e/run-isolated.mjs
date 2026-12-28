@@ -191,7 +191,7 @@ const e2eAdminPassword=`Aa1!${randomUUID()}`;
 const e2eTestSecret=randomBytes(32).toString('hex');
 const databaseName='aurevia_e2e';
 const databaseUser='aurevia_e2e';
-const twelveDataMock=true;
+const twelveDataMock=process.argv.includes('--twelve-data-mock');
 const playwrightArguments=process.argv.slice(2).filter(argument=>argument!=='--twelve-data-mock');
 const useDevelopmentE2eServer=process.env.AUREVIA_E2E_DEV_SERVER==='1';
 const portReservations=[];
@@ -228,19 +228,18 @@ try{
 		AUREVIA_E2E_ALLOW_HTTP_PROVIDER:'1',
 		CRON_SECRET:randomUUID(),PORT:String(appPortReservation.port),NODE_ENV:useDevelopmentE2eServer?'development':'production',
 		ADMIN_EMAIL:e2eAdminEmail,ADMIN_PASSWORD:e2eAdminPassword,
+		ADMIN_USERNAME:'aurevia-e2e-admin',
 		AUREVIA_E2E_ADMIN_EMAIL:e2eAdminEmail,AUREVIA_E2E_ADMIN_PASSWORD:e2eAdminPassword,
 		TWELVE_DATA_API_KEY:'',TWELVE_DATA_BASE_URL:'https://api.twelvedata.com',
 		MARKET_DATA_DISPLAY_LICENSES_CONFIRMED:'false',
-		AUREVIA_E2E_TWELVE_DATA_MOCK:twelveDataMock?'1':'',
+		AUREVIA_E2E_TWELVE_DATA_MOCK:twelveDataMock?'1':'0',
 		AKEDLY_ENABLED:'false',AKEDLY_API_KEY:'',AKEDLY_PIPELINE_ID:'',AKEDLY_WIDGET_ID:'',
 		AKEDLY_PUBLIC_KEY:'',AKEDLY_WIDGET_SECRET:'',AKEDLY_WEBHOOK_SECRET:'',
 		AUREVIA_KYC_ENGINE:'internal',AUREVIA_KYC_ENABLED:'true',KYC_MAX_DOCUMENT_SIZE_MB:'15',
-		KYC_ENCRYPTION_KEY:Buffer.alloc(32,3).toString('base64'),
-		WITHDRAWAL_DESTINATION_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64'),
-		TOTP_ENCRYPTION_KEY:Buffer.alloc(32,2).toString('base64'),
 	};
 	isolateExternalProviderEnvironment(environment);
 	Object.assign(environment,{
+		CRYPTO_AUTO_CREDIT_ENABLED:'false',
 		TWELVE_DATA_API_KEY:twelveDataMock?'aurevia-e2e-only-not-a-real-key':'',
 		TWELVE_DATA_BASE_URL:'https://api.twelvedata.com',
 		MARKET_DATA_DISPLAY_LICENSES_CONFIRMED:twelveDataMock?'true':'false',

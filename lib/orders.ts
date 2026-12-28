@@ -11,7 +11,6 @@ import {LEGACY_EXTERNAL_PROVIDER} from '@/lib/bitcoin-funding';
 import {getServerConfiguration} from '@/lib/config/env';
 import {getMarketAssetForTradingSymbol,isExternalMarketDataSource} from '@/lib/live-market';
 import {getAdditionalMarketProviderKeys,getMarketQuoteWithFallback} from '@/lib/market-data-service';
-import {isIsolatedTwelveDataMockEnvironment} from '@/lib/market-data/provider-manager';
 
 export type PlaceOrderInput={instrumentId:string;side:OrderSide;type:OrderType;quantity:number;price?:number;stopPrice?:number;expectedPrice:number;observedAt:string};
 
@@ -55,12 +54,7 @@ function assertDemoOrderQuoteMatchesInput(input:PlaceOrderInput,quote:ValidatedE
 }
 
 /** Resolve the fresh external market quote used by Aurevia's internal simulated execution. */
-export async function resolveExecutionQuote(symbol:string,side?:OrderSide,isolatedFixturePrice?:number,observedAt?:string):Promise<ValidatedExecutionQuote>{
- if(isIsolatedTwelveDataMockEnvironment()&&Number.isFinite(isolatedFixturePrice)&&Number(isolatedFixturePrice)>0){
-  const quote={price:Number(isolatedFixturePrice),bid:Number(isolatedFixturePrice),ask:Number(isolatedFixturePrice),updatedAt:observedAt&&Number.isFinite(Date.parse(observedAt))?observedAt:new Date().toISOString(),source:'Twelve Data'};
-  assertExternalExecutionQuote(quote);
-  return quote;
- }
+export async function resolveExecutionQuote(symbol:string,side?:OrderSide):Promise<ValidatedExecutionQuote>{
  const asset=getMarketAssetForTradingSymbol(symbol);
  if(!asset)throw new Error('MARKET_QUOTE_UNAVAILABLE');
  const providers=getAdditionalMarketProviderKeys(getServerConfiguration().marketData);
@@ -79,8 +73,8 @@ export async function resolveExecutionQuote(symbol:string,side?:OrderSide,isolat
  return quote;
 }
 
-export async function resolveDemoExecutionQuote(symbol:string,side?:OrderSide,isolatedFixturePrice?:number,observedAt?:string):Promise<ValidatedExecutionQuote>{
- return resolveExecutionQuote(symbol,side,isolatedFixturePrice,observedAt);
+export async function resolveDemoExecutionQuote(symbol:string,side?:OrderSide):Promise<ValidatedExecutionQuote>{
+ return resolveExecutionQuote(symbol,side);
 }
 
 function executable(type:OrderType,side:OrderSide,market:number,price?:number,stopPrice?:number){
@@ -318,7 +312,7 @@ export async function placeRealOrder(userId:string,input:PlaceOrderInput,idempot
  assertFreshQuote(input.observedAt);
  const instrumentForQuote=await db.instrument.findUnique({where:{id:input.instrumentId},select:{symbol:true,price:true}});
  if(!instrumentForQuote)throw new Error('INSTRUMENT_UNAVAILABLE');
- const quote=options.validatedQuote??await resolveExecutionQuote(instrumentForQuote.symbol,input.side,Number(instrumentForQuote.price),input.observedAt);
+ const quote=options.validatedQuote??await resolveExecutionQuote(instrumentForQuote.symbol,input.side);
  assertExternalExecutionQuote(quote);
  if(options.requireExpectedPriceMatch){
   assertDemoOrderQuoteMatchesInput(input,quote);
@@ -412,7 +406,7 @@ export async function closeSimulatedPositionTx(tx:Prisma.TransactionClient,userI
    if(previousRealClose.userId!==userId||previousRealClose.accountMode!==AccountMode.REAL||previousRealClose.providerName)throw new Error('IDEMPOTENCY_KEY_REUSED');
    return tx.position.findUniqueOrThrow({where:{id:positionId}});
   }
-  const quote=validatedQuote??await resolveExecutionQuote(position.instrument.symbol,OrderSide.SELL,Number(position.instrument.price));
+  const quote=validatedQuote??await resolveExecutionQuote(position.instrument.symbol,OrderSide.SELL);
   assertExternalExecutionQuote(quote);
   const settlementCurrency=(position.settlementCurrency||position.instrument.quoteAsset).trim().toUpperCase();
   const closingOrder=await tx.order.create({data:{
@@ -430,7 +424,6 @@ export async function closeSimulatedPositionTx(tx:Prisma.TransactionClient,userI
  const quote=validatedQuote??await resolveDemoExecutionQuote(
   position.instrument.symbol,
   position.side===OrderSide.BUY?OrderSide.SELL:OrderSide.BUY,
-  Number(position.instrument.price),
  );
  assertExecutionQuote(quote);
  const price=new Prisma.Decimal(quote.price);
@@ -487,7 +480,7 @@ export async function placeOrder(userId:string,accountMode:AccountMode,input:Pla
  }
  const instrumentForQuote=await db.instrument.findUnique({where:{id:input.instrumentId},select:{symbol:true,price:true}});
  if(!instrumentForQuote)throw new Error('INSTRUMENT_UNAVAILABLE');
- const quote=await resolveDemoExecutionQuote(instrumentForQuote.symbol,input.side,Number(instrumentForQuote.price),input.observedAt);
+ const quote=await resolveDemoExecutionQuote(instrumentForQuote.symbol,input.side);
  assertDemoOrderQuoteMatchesInput(input,quote);
  const create=()=>db.$transaction(async tx=>{
    const activeUser=await tx.user.findUnique({where:{id:userId},select:{accountMode:true,status:true,role:true,accountRestricted:true}});
@@ -542,8 +535,8 @@ export async function processOpenOrders(){
  for(const o of orders){
    let quote:ValidatedExecutionQuote;
    try{quote=o.accountMode===AccountMode.REAL
-    ?await resolveExecutionQuote(o.instrument.symbol,o.side,Number(o.instrument.price))
-    :await resolveDemoExecutionQuote(o.instrument.symbol,o.side,Number(o.instrument.price))}catch{continue}
+    ?await resolveExecutionQuote(o.instrument.symbol,o.side)
+    :await resolveDemoExecutionQuote(o.instrument.symbol,o.side)}catch{continue}
    const hit=executable(o.type,o.side,quote.price,o.price===null?undefined:Number(o.price),o.stopPrice===null?undefined:Number(o.stopPrice));
    if(!hit)continue;
   try{await db.$transaction(tx=>o.accountMode===AccountMode.REAL?executeRealOrderTx(tx,o.id,quote):executeOrderTx(tx,o.id,quote),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:5_000,timeout:15_000});}

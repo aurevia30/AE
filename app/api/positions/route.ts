@@ -20,7 +20,7 @@ export async function GET(request:Request){
   const resolvePositionQuote=currentUser.accountMode==='DEMO'?resolveDemoExecutionQuote:resolveExecutionQuote;
   const marketQuotes=await Promise.all(positions.map(async position=>{
    const closingSide=position.side==='BUY'?'SELL':'BUY';
-   try{return {id:position.id,quote:await resolvePositionQuote(position.instrument.symbol,closingSide,Number(position.instrument.price))}}catch{return {id:position.id,quote:null}}
+   try{return {id:position.id,quote:await resolvePositionQuote(position.instrument.symbol,closingSide)}}catch{return {id:position.id,quote:null}}
   }));
   const quoteByPosition=new Map(marketQuotes.map(item=>[item.id,item.quote]));
   return NextResponse.json(jsonSafe(positions.map(position=>{
@@ -51,7 +51,7 @@ export async function POST(request:Request){
   if(position.providerName===LEGACY_EXTERNAL_PROVIDER)throw new Error('PROVIDER_POSITION_REQUIRES_PROVIDER_ORDER');
   const closingSide=position.side==='BUY'?'SELL':'BUY';
   const resolvePositionQuote=currentUser.accountMode==='DEMO'?resolveDemoExecutionQuote:resolveExecutionQuote;
-  const validatedQuote:ValidatedExecutionQuote=await resolvePositionQuote(position.instrument.symbol,closingSide,Number(position.instrument.price));
+  const validatedQuote:ValidatedExecutionQuote=await resolvePositionQuote(position.instrument.symbol,closingSide);
   const closed=await db.$transaction(async tx=>{
    const activeUser=await tx.user.findUnique({where:{id:user.id},select:{accountMode:true,status:true}});
    if(!activeUser||activeUser.status!=='ACTIVE')throw new Error('POSITION_NOT_FOUND');

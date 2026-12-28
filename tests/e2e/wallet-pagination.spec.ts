@@ -1,7 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import {test,expect,loginAs,waitForStartup} from './fixtures';
-import {db} from '../../lib/db';
+import {test,expect,loginAs,waitForStartup,db} from './fixtures';
 
 test('wallet funding history fetches authorized pages and accurate account summaries',async({page})=>{
 	const email=`aurevia-e2e-wallet-history-${randomUUID()}@example.invalid`;

@@ -1,8 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import {test,expect,loginAs,waitForStartup} from './fixtures';
+import {test,expect,loginAs,waitForStartup,db} from './fixtures';
 import type {Request} from '@playwright/test';
-import {db} from '../../lib/db';
 import {initializeDemoAccount} from '../../lib/ledger';
 import {CURRENT_TERMS_VERSION} from '../../lib/policy-consent';
 import {currentMandatoryTermsWhere} from '../../lib/managed-notice-policy';

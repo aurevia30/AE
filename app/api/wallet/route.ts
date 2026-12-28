@@ -18,6 +18,9 @@ import {writeSecurityEvent} from '@/lib/structured-security';
 import {assertBankAccountActive} from '@/lib/platform-bank';
 import {decryptWithdrawalBeneficiary} from '@/lib/withdrawal-beneficiary';
 
+export const dynamic='force-dynamic';
+export const revalidate=0;
+
 const schema=z.object({
 	type:z.nativeEnum(FundingType),
 	amount:z.number().positive().max(100000000),

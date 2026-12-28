@@ -118,7 +118,7 @@ export async function POST(request:Request){
 							orderAnswer=`The requested ${orderIntent.quantity} ${instrument.symbol} exceeds your available Demo sell quantity${sellable>0?` of ${sellable}`:''}. No order has been created.`;
 						}else{
 							try{
-								const quote=await resolveDemoExecutionQuote(instrument.symbol,orderIntent.side,Number(instrument.price));
+								const quote=await resolveDemoExecutionQuote(instrument.symbol,orderIntent.side);
 								const expectedPrice=quote.price;
 								orderDraft={instrumentId:instrument.id,symbol:instrument.symbol,side:orderIntent.side,type:'MARKET',quantity:orderIntent.quantity,expectedPrice,observedAt:quote.updatedAt,estimatedValue:Number((expectedPrice*orderIntent.quantity).toFixed(6)),accountMode:'DEMO'};
 								orderAnswer=`I prepared an Demo-only market order preview for ${orderIntent.side} ${orderIntent.quantity} ${instrument.symbol} using the fresh ${quote.source} quote. Estimated notional: ${orderDraft.estimatedValue}. The order is recorded only in Aurevia's S2 environment after you explicitly confirm.`;
@@ -129,7 +129,7 @@ export async function POST(request:Request){
 						}
 					}else{
 						try{
-							const quote=await resolveDemoExecutionQuote(instrument.symbol,orderIntent.side,Number(instrument.price));
+							const quote=await resolveDemoExecutionQuote(instrument.symbol,orderIntent.side);
 							const expectedPrice=quote.price;
 							orderDraft={instrumentId:instrument.id,symbol:instrument.symbol,side:orderIntent.side,type:'MARKET',quantity:orderIntent.quantity,expectedPrice,observedAt:quote.updatedAt,estimatedValue:Number((expectedPrice*orderIntent.quantity).toFixed(6)),accountMode:'DEMO'};
 							orderAnswer=`I prepared an Demo-only market order preview for ${orderIntent.side} ${orderIntent.quantity} ${instrument.symbol} using the fresh ${quote.source} quote. Estimated notional: ${orderDraft.estimatedValue}. The order is recorded only in Aurevia's S2 environment after you explicitly confirm.`;

@@ -156,7 +156,7 @@ describe('Aurevia browser push service worker',()=>{
 	it('does not activate an update until the user confirms and validates the PWA manifest',async()=>{
 		const {listeners,self}=loadServiceWorker();
 		const manifest=JSON.parse(readFileSync('public/manifest.webmanifest','utf8')) as Record<string,unknown>;
-		expect(manifest).toMatchObject({name:'Aurevia Exchange',short_name:'Aurevia',start_url:'/',display:'standalone',theme_color:'#07110D'});
+		expect(manifest).toMatchObject({name:'Aurevia',short_name:'Aurevia',start_url:'/',display:'standalone',theme_color:'#07110D'});
 		expect(manifest.icons).toHaveLength(3);
 		expect(manifest.icons).toContainEqual(expect.objectContaining({src:'/icons/icon-maskable-512.png',sizes:'512x512',purpose:'maskable'}));
 		expect(manifest.icons).toContainEqual(expect.objectContaining({src:'/icons/icon-192.png',sizes:'192x192',purpose:'any'}));

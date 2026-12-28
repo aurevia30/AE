@@ -35,6 +35,12 @@ function isolatedHttpOrigin(name:string,fallback:string){
 }
 const e2eDatabaseUrl=process.env.AUREVIA_E2E_DATABASE_URL;
 const e2eDirectUrl=process.env.AUREVIA_E2E_DIRECT_URL;
+if(e2eDatabaseUrl){
+	for(const name of ['KYC_ENCRYPTION_KEY','TOTP_ENCRYPTION_KEY','WITHDRAWAL_DESTINATION_ENCRYPTION_KEY','PUSH_SUBSCRIPTION_ENCRYPTION_KEY','AI_SECRETS_ENCRYPTION_KEY']){
+		process.env[name]=randomBytes(32).toString('base64');
+	}
+	process.env.CRYPTO_AUTO_CREDIT_ENABLED='false';
+}
 if(isolatedDatabaseTarget('AUREVIA_E2E_DATABASE_URL')!==isolatedDatabaseTarget('AUREVIA_E2E_DIRECT_URL')){
 	throw new Error('Refusing to start Playwright: AUREVIA_E2E_DATABASE_URL and AUREVIA_E2E_DIRECT_URL must target the same isolated database.');
 }
@@ -134,7 +140,6 @@ export default defineConfig({
 				AUREVIA_KYC_ENGINE:'internal',
 				AUREVIA_KYC_ENABLED:'true',
 				KYC_MAX_DOCUMENT_SIZE_MB:'15',
-				KYC_ENCRYPTION_KEY:Buffer.alloc(32,3).toString('base64'),
 				DEMO_AI_MAX_POSITION_USD:'500',
 				TERMII_API_KEY:'',
 				TERMII_SENDER_ID:'',
@@ -150,7 +155,7 @@ export default defineConfig({
 				TWELVE_DATA_API_KEY:useTwelveDataMock?'aurevia-e2e-only-not-a-real-key':'',
 				TWELVE_DATA_BASE_URL:'https://api.twelvedata.com',
 				MARKET_DATA_DISPLAY_LICENSES_CONFIRMED:useTwelveDataMock?'true':'false',
-				AUREVIA_E2E_TWELVE_DATA_MOCK:useTwelveDataMock?'1':'',
+				AUREVIA_E2E_TWELVE_DATA_MOCK:useTwelveDataMock?'1':'0',
 				NODE_OPTIONS:nodeOptions,
 				SMTP_HOST:'',
 				SMTP_PORT:'',

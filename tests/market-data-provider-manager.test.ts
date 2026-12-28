@@ -86,6 +86,25 @@ describe('market-data provider selection and readiness',()=>{
 		await expect(isolated.getConfiguredMarketState(providers)).resolves.toEqual(expect.arrayContaining([expect.objectContaining({exchange:'NASDAQ',market_state:'open',is_market_open:true})]));
 	});
 
+	it('provides isolated USD exchange-rate quote fixtures',async()=>{
+		vi.stubEnv('AUREVIA_E2E_TWELVE_DATA_MOCK','1');
+		vi.stubEnv('AUREVIA_E2E_DATABASE_URL','postgresql://localhost/aurevia_e2e');
+		vi.stubEnv('TWELVE_DATA_API_KEY','aurevia-e2e-only-not-a-real-key');
+		vi.resetModules();
+		const isolated=await import('@/lib/market-data/provider-manager');
+		const providers={
+			twelveDataApiKey:'aurevia-e2e-only-not-a-real-key',
+			twelveDataBaseUrl:'https://api.twelvedata.com',
+			productionLicenseConfirmed:false,
+		};
+		const assets=[
+			{id:'USDGBP',ticker:'USD/GBP',name:'US Dollar / Pound Sterling',type:'FOREX' as const,currency:'GBP'},
+			{id:'USDEUR',ticker:'USD/EUR',name:'US Dollar / Euro',type:'FOREX' as const,currency:'EUR'},
+		];
+		const quotes=await Promise.all(assets.map(asset=>isolated.getConfiguredMarketQuote(asset,providers,{requireExecutable:true})));
+		expect(quotes.map(quote=>quote?.price)).toEqual([0.8,0.92]);
+	});
+
 	it('uses Twelve Data before Alpaca for US stock quotes',async()=>{
 		const key='twelve-primary-key';
 		const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({

@@ -10,6 +10,7 @@ if(!['postgresql:','postgres:'].includes(databaseUrl.protocol)
 }
 
 const realFetch=globalThis.fetch.bind(globalThis);
+const fixturePrices={'USD/GBP':0.8,USDGBP:0.8,'USD/EUR':0.92,USDEUR:0.92};
 globalThis.fetch=async(input,init)=>{
 	const requestUrl=new URL(input instanceof Request?input.url:String(input));
 	if(requestUrl.origin!=='https://api.twelvedata.com')return realFetch(input,init);
@@ -20,23 +21,21 @@ globalThis.fetch=async(input,init)=>{
 	if(!symbol){
 		return Response.json({code:404,status:'error',message:'No fixture exists for this Twelve Data request.'},{status:200});
 	}
-	if(symbol==='AAPL'){
-		return Response.json({code:404,status:'error',message:'No Twelve Data fixture exists for this symbol.'},{status:200});
-	}
-
 	const timestamp=Math.floor(Date.now()/1000);
+	const price=fixturePrices[symbol]??100;
+	const previousClose=price*0.99;
+	const change=price-previousClose;
 	if(requestUrl.pathname==='/quote'){
-		const close=symbol==='USD/GBP'?'0.8':'100';
-		const previousClose=symbol==='USD/GBP'?'0.79':'99';
 		return Response.json({
-			symbol,close,previous_close:previousClose,change:'1',percent_change:'1.0101',
-			open:previousClose,high:close,low:previousClose,volume:'1000',timestamp,is_market_open:true,
+			symbol,close:String(price),previous_close:String(previousClose),change:String(change),
+			percent_change:String(change/previousClose*100),open:String(previousClose),high:String(price*1.01),
+			low:String(price*0.98),volume:'1000',timestamp,is_market_open:true,
 		},{status:200});
 	}
 	if(requestUrl.pathname==='/time_series'){
 		const datetime=new Date(timestamp*1000).toISOString();
 		return Response.json({values:[{
-			datetime,open:'99',high:'101',low:'98',close:'100',volume:'1000',
+			datetime,open:String(previousClose),high:String(price*1.01),low:String(price*0.98),close:String(price),volume:'1000',
 		}]},{status:200});
 	}
 	return Response.json({code:404,status:'error',message:'No fixture exists for this Twelve Data endpoint.'},{status:200});

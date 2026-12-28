@@ -76,7 +76,7 @@ export async function POST(request:Request){
 			if(!beneficiary)throw new Error('BANK_DEPOSIT_BENEFICIARY_UNAVAILABLE');
 			const beneficiaryDetails=decryptWithdrawalBeneficiary(beneficiary);
 			if(parsed.transactionReference){
-				await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('aurevia:funding-reference:' || lower(btrim(${parsed.transactionReference}))))`;
+				await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('aurevia:funding-reference:' || lower(btrim(${parsed.transactionReference})))::bigint)`;
 				const referenceInUse=await tx.fundingRequest.findFirst({where:{accountMode:AccountMode.REAL,type:FundingType.DEPOSIT,currency:'USD',transactionReference:{equals:parsed.transactionReference,mode:'insensitive'}},select:{id:true}});
 				if(referenceInUse)throw new Error('DEPOSIT_REFERENCE_ALREADY_USED');
 			}
@@ -131,7 +131,7 @@ export async function POST(request:Request){
 		if(error instanceof Error&&error.message==='RATE_LIMITED')return NextResponse.json({error:'Too many deposit submissions. Try again later.'},{status:429});
 		if(error&&typeof error==='object'&&'code'in error&&['P2002','P2034'].includes(String(error.code)))return NextResponse.json({error:'This deposit was already submitted or the account changed. Refresh before retrying.'},{status:409});
 		if(error instanceof Error&&error.message==='BANK_DEPOSIT_CONFIGURATION_INVALID')return NextResponse.json({error:'Bank deposit instructions are invalid. Contact an administrator.'},{status:503});
-		console.error('[bank-deposit] Submission failed.',error instanceof Error?error.name:'UnknownError');
+		console.error('[bank-deposit] Submission failed.',error instanceof Prisma.PrismaClientKnownRequestError?error.code:error instanceof Error?error.name:'UnknownError');
 		return NextResponse.json({error:'Unable to submit the bank deposit for review.'},{status:503});
 	}
 }

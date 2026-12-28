@@ -136,8 +136,11 @@ export function isSupabasePublicApiKey(value: string): boolean {
   return type==='publishable'||type==='legacy-anon-jwt';
 }
 const supabasePublicApiKey=(source:EnvironmentSource):string=>{
-  const value=env('NEXT_PUBLIC_SUPABASE_ANON_KEY',source);
-  return isSupabasePublicApiKey(value)?value:'';
+  const candidates=[
+    env('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',source),
+    env('NEXT_PUBLIC_SUPABASE_ANON_KEY',source),
+  ];
+  return candidates.find(isSupabasePublicApiKey)||'';
 };
 const akedlyEnvironmentFormattingIssues = (source: EnvironmentSource): string[] => {
   const keys = [

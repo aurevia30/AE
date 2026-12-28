@@ -10,10 +10,27 @@ const marketProviderConfigured=Boolean(
 );
 const appOrigin=process.env.AUREVIA_E2E_APP_URL||'http://127.0.0.1:4310';
 const credentialCallback='**/api/auth/callback/credentials**';
-const e2eDatabaseUrl=process.env.AUREVIA_E2E_DATABASE_URL;
-const e2eDb=e2eDatabaseUrl?new PrismaClient({datasourceUrl:e2eDatabaseUrl}):null;
+function isolatedDatabaseUrl(value:string|undefined,name:string){
+	if(!value)throw new Error(`Refusing to run E2E tests: ${name} is not set.`);
+	let parsed:URL;
+	try{parsed=new URL(value)}catch{throw new Error(`Refusing to run E2E tests: ${name} is invalid.`)}
+	const databaseName=decodeURIComponent(parsed.pathname.replace(/^\/+/,''));
+	if(!['postgresql:','postgres:'].includes(parsed.protocol)||!['localhost','127.0.0.1','::1'].includes(parsed.hostname)||!/_e2e$/i.test(databaseName)){
+		throw new Error(`Refusing to run E2E tests: ${name} must target a local PostgreSQL database whose name ends in _e2e.`);
+	}
+	return {url:value,target:`${parsed.hostname}:${parsed.port||'5432'}/${databaseName}`};
+}
+const e2eDatabase=isolatedDatabaseUrl(process.env.AUREVIA_E2E_DATABASE_URL,'AUREVIA_E2E_DATABASE_URL');
+const e2eDirect=isolatedDatabaseUrl(process.env.AUREVIA_E2E_DIRECT_URL,'AUREVIA_E2E_DIRECT_URL');
+if(e2eDatabase.target!==e2eDirect.target){
+	throw new Error('Refusing to run E2E tests: isolated database URLs target different databases.');
+}
+process.env.DATABASE_URL=e2eDatabase.url;
+process.env.DIRECT_URL=e2eDirect.url;
+const e2eDb=new PrismaClient({datasourceUrl:e2eDatabase.url});
+export const db=e2eDb;
 
-base.afterAll(async()=>{await e2eDb?.$disconnect()});
+base.afterAll(async()=>{await e2eDb.$disconnect()});
 
 function isolatedLoginIp(){
 	return `198.18.${randomInt(0,256)}.${randomInt(1,255)}`;
@@ -234,7 +251,8 @@ export async function loginAs(page:Page,email:string,password:string,options:{ac
 				:administrator
 				?(url.pathname==='/admin'||url.pathname.startsWith('/admin/')&&!url.pathname.startsWith('/admin/login'))
 				:url.pathname.startsWith('/dashboard'));
-			await expect(page.getByRole('navigation',{name:administrator?'Administrator navigation':'Primary account navigation'})).toBeVisible();
+			if(reviewer)await expect(page.getByRole('heading',{name:'Administrator review required'})).toBeVisible();
+			else if(!administrator||await page.evaluate(()=>window.innerWidth>=1280))await expect(page.getByRole('navigation',{name:administrator?'Administrator navigation':'Primary account navigation'})).toBeVisible();
 		}
 	}finally{
 		await page.unroute(credentialCallback,addIsolatedLoginIp);
@@ -379,7 +397,7 @@ test.afterEach(async({page},testInfo)=>{
 		return !(target&&consumeCancelledTarget(cancelledPageErrors,target));
 	});
 	const expectedFallbackResponse=testInfo.title.includes('public routes render without horizontal overflow')?capture.failedResponses.filter(response=>fallbackRoutes.some(route=>new URL(response.url).pathname===route)&&response.status===404):[];
-	const expectedKycStorageFailures=testInfo.title.includes('administrator user and KYC actions')&&e2eDatabaseUrl
+	const expectedKycStorageFailures=testInfo.title.includes('administrator user and KYC actions')&&e2eDatabase.url
 		?capture.failedResponses.filter(response=>/^\/api\/admin\/kyc\/documents\/[^/]+$/.test(new URL(response.url).pathname)&&response.status===502)
 		:[];
 	const expectedMissingPortraitResponse=testInfo.title.includes('global chat support persists')
@@ -435,6 +453,7 @@ test.afterEach(async({page},testInfo)=>{
 		'/api/currency-preference',
 		'/api/language-preference',
 		'/api/notifications',
+		'/api/notifications/unread',
 		'/api/profile',
 		'/api/profile/avatar',
 		'/api/support',
@@ -452,11 +471,14 @@ test.afterEach(async({page},testInfo)=>{
 	if(testInfo.title.includes('account deletion'))expectedClientErrors.push(...capture.failedResponses.filter(response=>(response.url.endsWith('/api/profile')&&response.status===403)||(response.url.endsWith('/api/dashboard/overview')&&[401,403].includes(response.status))));
 	if(testInfo.title.includes('account deletion'))expectedClientErrors.push(...capture.failedResponses.filter(response=>response.url.endsWith('/api/notifications?limit=100')&&response.status===401));
 	if(!marketProviderConfigured)expectedClientErrors.push(...capture.failedResponses.filter(response=>new URL(response.url).pathname=== '/api/orderbook'&&response.status===503));
+	const expectedUnconfiguredNuanceUsage=testInfo.title.includes('admin routes render the desktop layout')&&!process.env.NUANCE_API_KEY
+		?capture.failedResponses.filter(response=>new URL(response.url).pathname==='/api/admin/assistant/nuance-usage'&&response.status===503)
+		:[];
 	const expectedSyntheticRouteFailures=testInfo.title.includes('authenticated routes render without horizontal overflow')?capture.failedResponses.filter(response=>{
 		const route=new URL(response.url).pathname;
 		return route==='/api/cards/theme-id'&&response.status===404||route==='/api/funding/theme-id'&&response.status===404||route==='/api/tax-services/cases/theme-id'&&response.status===403;
 	}):[];
-	const unexpectedResponses=capture.failedResponses.filter(response=>!expectedClientErrors.includes(response)&&!expectedSyntheticRouteFailures.includes(response)&&!expectedTermsDenials.includes(response)&&!expectedLandingConsentDenials.includes(response));
+	const unexpectedResponses=capture.failedResponses.filter(response=>!expectedClientErrors.includes(response)&&!expectedSyntheticRouteFailures.includes(response)&&!expectedTermsDenials.includes(response)&&!expectedLandingConsentDenials.includes(response)&&!expectedUnconfiguredNuanceUsage.includes(response));
 	const expectedUnconfirmedOrderFailures=testInfo.title.includes('unconfirmed trade cannot be submitted again before checking order history')
 		?capture.failedRequests.filter(request=>request.startsWith('POST ')&&request.includes('/api/orders · net::ERR_FAILED'))
 		:[];
@@ -474,6 +496,7 @@ test.afterEach(async({page},testInfo)=>{
 	let remainingExpectedCryptoDepositDenials=expectedClientErrors.filter(response=>new URL(response.url).pathname==='/api/wallet/crypto/deposit-addresses'&&response.status===403).length;
 	let remainingExpectedAvatarEnrollmentDenials=expectedClientErrors.filter(response=>new URL(response.url).pathname==='/api/profile/avatar'&&response.status===409).length;
 	let remainingExpectedThemeErrors=expectedTermsDenials.length+expectedLandingConsentDenials.filter(response=>response.url.endsWith('/api/theme-preference')).length;
+	let remainingExpectedNuanceUsageErrors=expectedUnconfiguredNuanceUsage.length;
 	const unexpectedConsoleErrors=capture.consoleErrors.filter(message=>{
 		const cancelledTarget=cancelledFetchConsoleTarget(message);
 		if(cancelledTarget&&consumeCancelledTarget(cancelledConsoleErrors,`${appHost}${cancelledTarget}`))return false;
@@ -508,6 +531,10 @@ test.afterEach(async({page},testInfo)=>{
 		}
 		if(message==='Failed to load resource: the server responded with a status of 502 (Bad Gateway)'&&remainingExpectedKycStorageErrors>0){
 			remainingExpectedKycStorageErrors--;
+			return false;
+		}
+		if(message==='Failed to load resource: the server responded with a status of 503 (Service Unavailable)'&&remainingExpectedNuanceUsageErrors>0){
+			remainingExpectedNuanceUsageErrors--;
 			return false;
 		}
 		if(message==='Failed to load resource: the server responded with a status of 403 (Forbidden)'&&remainingSyntheticForbiddenErrors>0){

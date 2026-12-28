@@ -367,7 +367,7 @@ test('PWA metadata is valid and an offline navigation displays a clear fallback'
 	expect(manifestResponse.ok()).toBe(true);
 	const manifest=await manifestResponse.json();
 	expect(manifest).toMatchObject({
-		name:'Aurevia Exchange',
+		name:'Aurevia',
 		short_name:'Aurevia',
 		start_url:'/',
 		display:'standalone',
@@ -672,7 +672,7 @@ test('homepage clearly labels stock and crypto trading modes',async({page})=>{
 	await page.goto('/');
 	await waitForStartup(page);
 	const stocks=page.locator('.asset-item').filter({hasText:'Stock trading'}).first();
-	await expect(stocks).toContainText('DEMO');
+	await expect(stocks).toContainText('Demo orders');
 	await expect(stocks).toContainText('NVDA');
 	await expect(stocks).toContainText('Aurevia wallet-funded S2 execution');
 	const crypto=page.locator('.asset-item').filter({hasText:'Crypto trading'}).first();
@@ -741,7 +741,7 @@ test('public disclosures explain S2 and internal wallet records',async({page})=>
 	await expect(page.getByText(/S2 describes activity modeled and recorded inside Aurevia/).first()).toBeVisible();
 	await expect(page.getByText(/An S2 order or fill is not an externally executed or settled transaction/).first()).toBeVisible();
 	await page.goto('/risk-disclosure');
-	await expect(page.getByText(/REAL-mode orders use Aurevia's internal S2 execution and wallet ledger/)).toBeVisible();
+	await expect(page.getByText(/Real-mode orders use Aurevia's internal S2 execution and wallet ledger/)).toBeVisible();
 	await expect(page.getByText(/They do not represent money held in custody or confirmation that an external payment occurred/)).toBeVisible();
 	await page.goto('/privacy');
 	await expect(page.getByText(/private object-storage bucket/)).toBeVisible();

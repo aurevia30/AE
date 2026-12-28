@@ -19,8 +19,14 @@ export default async function globalSetup(){
 	const configuredAdminEmail=process.env.ADMIN_EMAIL;
 	const configuredAdminPassword=process.env.ADMIN_PASSWORD;
 	loadEnvConfig(process.cwd(),false,undefined,true);
-	if(configuredE2eDatabaseUrl)process.env.AUREVIA_E2E_DATABASE_URL=configuredE2eDatabaseUrl;
-	if(configuredE2eDirectUrl)process.env.AUREVIA_E2E_DIRECT_URL=configuredE2eDirectUrl;
+	if(configuredE2eDatabaseUrl){
+		process.env.AUREVIA_E2E_DATABASE_URL=configuredE2eDatabaseUrl;
+		process.env.DATABASE_URL=configuredE2eDatabaseUrl;
+	}
+	if(configuredE2eDirectUrl){
+		process.env.AUREVIA_E2E_DIRECT_URL=configuredE2eDirectUrl;
+		process.env.DIRECT_URL=configuredE2eDirectUrl;
+	}
 	if(configuredE2eAdminEmail)process.env.AUREVIA_E2E_ADMIN_EMAIL=configuredE2eAdminEmail;
 	if(configuredE2eAdminPassword)process.env.AUREVIA_E2E_ADMIN_PASSWORD=configuredE2eAdminPassword;
 	if(configuredAdminEmail)process.env.ADMIN_EMAIL=configuredAdminEmail;
@@ -37,6 +43,10 @@ export default async function globalSetup(){
 		return `${parsed.hostname}:${parsed.port||'5432'}/${databaseName}`;
 	}
 	if(target(databaseUrl,'AUREVIA_E2E_DATABASE_URL')!==target(directUrl,'AUREVIA_E2E_DIRECT_URL'))throw new Error('Refusing to create Playwright fixtures when E2E database URLs target different databases.');
+	if(target(process.env.DATABASE_URL,'DATABASE_URL')!==target(databaseUrl,'AUREVIA_E2E_DATABASE_URL')
+		||target(process.env.DIRECT_URL,'DIRECT_URL')!==target(directUrl,'AUREVIA_E2E_DIRECT_URL')){
+		throw new Error('Refusing to create Playwright fixtures when the default database URLs do not target the isolated E2E database.');
+	}
 
 	const db=new PrismaClient({datasourceUrl:databaseUrl});
 	const runId=randomUUID();

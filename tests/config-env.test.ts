@@ -128,15 +128,26 @@ describe('canonical environment configuration',()=>{
   it('keeps public configuration limited to browser-safe values',()=>{
     vi.stubEnv('NEXT_PUBLIC_APP_URL','https://app.example.invalid');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL','https://project.supabase.co');
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY','sb_publishable_public-anon-key');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','sb_publishable_public-key');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','private-service-key');
 
     const publicConfig=getPublicConfiguration();
 
     expect(publicConfig.appUrl).toBe('https://app.example.invalid');
     expect(publicConfig.supabaseUrl).toBe('https://project.supabase.co');
-    expect(publicConfig.supabaseAnonKey).toBe('sb_publishable_public-anon-key');
+    expect(publicConfig.supabaseAnonKey).toBe('sb_publishable_public-key');
     expect(JSON.stringify(publicConfig)).not.toContain('private-service-key');
+  });
+
+  it('prefers the publishable key and falls back to the legacy anon key',()=>{
+    expect(getPublicConfiguration({
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_new-key',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY:'sb_publishable_legacy-key',
+    }).supabaseAnonKey).toBe('sb_publishable_new-key');
+    expect(getPublicConfiguration({
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'invalid',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY:'sb_publishable_legacy-key',
+    }).supabaseAnonKey).toBe('sb_publishable_legacy-key');
   });
 
   it('never exposes a Supabase secret or service-role key as public configuration',()=>{

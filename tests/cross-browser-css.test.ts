@@ -29,7 +29,7 @@ describe('cross-browser CSS fallbacks',()=>{
   });
 
   it('bumps the static service worker cache for Safari updates',()=>{
-    expect(read('public/sw.js')).toContain("CACHE_NAME='aurevia-static-v7'");
+    expect(read('public/sw.js')).toContain("CACHE_NAME='aurevia-static-v8'");
   });
 
   it('includes global viewport and touch fallbacks for all browsers',()=>{

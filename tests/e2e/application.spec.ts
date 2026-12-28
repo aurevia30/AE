@@ -7,8 +7,7 @@ import bcrypt from 'bcryptjs';
 import {AccountMode,FundingStatus,FundingType,ManagedNoticeStatus,ManagedNoticeType,NoticeVisibility,Prisma} from '@prisma/client';
 import {PNG} from 'pngjs';
 import {generate,generateSecret} from 'otplib';
-import {test,expect,loginAs,logout,waitForStartup,expectNoHorizontalOverflow,dismissInstallPrompt} from './fixtures';
-import {db} from '../../lib/db';
+import {test,expect,loginAs,logout,waitForStartup,expectNoHorizontalOverflow,dismissInstallPrompt,db} from './fixtures';
 import {balance as ledgerBalance,ensureSystemAccount,ensureUserLedger,initializeDemoAccount,initializePaperAccount,postDoubleEntry} from '../../lib/ledger';
 import {ensureBankAccount,ensureBankLedger} from '../../lib/platform-bank';
 import {deleteAccountData} from '../../lib/account-deletion';
@@ -17,6 +16,7 @@ import {CURRENT_TERMS_VERSION} from '../../lib/policy-consent';
 import {currentMandatoryTermsWhere} from '../../lib/managed-notice-policy';
 import {REGISTRATION_LEGAL_DOCUMENTS} from '../../lib/registration-legal';
 import {getCurrentLegalDocuments} from '../../lib/legal-acceptance';
+import {bankDepositInstructionsKey} from '../../lib/bank-deposit-instructions';
 import {adminRoutes,authenticatedRoutes,concreteRoutePath,themes} from './theme-route-inventory';
 import {createManualReviewAssessment,kycConsentVersion,kycRegistryVersion} from '../../lib/kyc-verification';
 import {AUTH_SESSION_MAX_AGE_SECONDS} from '../../lib/auth-session';
@@ -243,8 +243,7 @@ test('current terms acceptance is explicit and persists across refresh, login, a
 		await expect(secondPage.locator('.policy-consent-dialog')).toBeHidden();
 		await secondPage.goto('/admin');
 		await secondPage.getByRole('button',{name:'Open admin menu'}).click();
-		await secondPage.getByRole('link',{name:'AI & API command center'}).click();
-		await secondPage.waitForURL(/\/admin\/command-center$/);
+		await secondPage.goto('/admin/command-center');
 		await expect(secondPage.locator('.policy-consent-dialog')).toBeHidden();
 	}finally{
 		await secondDevice.close();
@@ -1358,7 +1357,7 @@ test('global chat support and photo testimonials work for signed-in customers',a
 		await expect(adminPage.locator('.floating-support')).toHaveCount(0);
 		await expect(adminPage.locator('.admin-topbar-icon .admin-unread-dot')).toBeVisible();
 		await adminPage.getByRole('link',{name:/View notifications and audit activity/}).click();
-		await expect(adminPage).toHaveURL(/\/admin\/audit-logs/);
+		await expect(adminPage).toHaveURL(/\/admin#audit$/);
 		await expect(adminPage.locator('.admin-topbar-icon .admin-unread-dot')).toHaveCount(0);
 		const storyResponse=await adminPage.request.post('/api/admin/client-stories',{data:{
 			displayName:'Aurevia editorial testimonial',
@@ -2263,7 +2262,7 @@ test('account-mode changes initialize and isolate wallet, trade, history, and su
 	const realMode=mode.getByRole('button',{name:'Real',exact:true});
 	await page.goto('/wallet?action=DEPOSIT');
 	await expect(page.locator('.wallet-page-heading .wallet-eyebrow')).toContainText('DEMO ACCOUNT');
-	await expect(page.locator('.wallet-page-heading .status-pill')).toContainText('DEMO');
+	await expect(page.locator('.wallet-page-heading .status-pill')).toHaveText('Demo · VIRTUAL');
 	const user=await db.user.findUniqueOrThrow({where:{email:fixture('USER_EMAIL')},select:{id:true}});
 	const demoLedger=await db.ledgerAccount.findUniqueOrThrow({where:{code:`USER:${user.id}:DEMO:USD`},select:{id:true,accountMode:true}});
 	const realLedger=await db.ledgerAccount.findUniqueOrThrow({where:{code:`USER:${user.id}:REAL:USD`},select:{id:true,accountMode:true}});
@@ -2710,7 +2709,7 @@ test('REAL funding remains internal and orders fail closed without market data',
 	const initialQuoteResponse=await page.request.get('/api/live-markets?symbols=AAPL');
 	const initialMarket=await initialQuoteResponse.json();
 	if(process.env.AUREVIA_E2E_TWELVE_DATA_MOCK==='1'){
-		expect(initialMarket.quotes?.some((quote:{asset?:{id?:string};source?:string})=>quote.asset?.id==='AAPL'&&quote.source==='Twelve Data')).toBe(true);
+		expect(initialMarket.quotes?.some((quote:{asset?:{id?:string};source?:string})=>quote.asset?.id==='AAPL'&&quote.source==='Twelve Data'),JSON.stringify(initialMarket)).toBe(true);
 	}else{
 		expect(initialMarket.quotes?.some((quote:{asset?:{id?:string};source?:string})=>quote.asset?.id==='AAPL'&&quote.source==='Twelve Data')).toBe(false);
 		const isolatedOrder=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{
@@ -2780,12 +2779,12 @@ test('REAL funding remains internal and orders fail closed without market data',
 		where:{symbol:'AAPL'},select:{id:true,price:true,updatedAt:true},
 	});
 	if(process.env.AUREVIA_E2E_TWELVE_DATA_MOCK==='1'){
-		const mockQuote=executionMarket.quotes?.find((quote:{asset?:{id?:string}})=>quote.asset?.id==='AAPL');
+		const mockQuote=executionMarket.quotes?.find((quote:{asset?:{id?:string};price?:number;ask?:number;updatedAt?:string})=>quote.asset?.id==='AAPL');
 		const mockOrder=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{
-			instrumentId:appleInstrument.id,side:'BUY',type:'MARKET',quantity:1,
-			expectedPrice:Number(mockQuote?.price??appleInstrument.price),observedAt:String(mockQuote?.updatedAt??appleInstrument.updatedAt.toISOString()),
+			instrumentId:appleInstrument.id,side:'BUY',type:'MARKET',quantity:0.4,
+			expectedPrice:Number(mockQuote?.ask??mockQuote?.price??appleInstrument.price),observedAt:String(mockQuote?.updatedAt??appleInstrument.updatedAt.toISOString()),
 		}});
-		expect(mockOrder.status()).toBe(201);
+		expect(mockOrder.status(),await mockOrder.text()).toBe(201);
 		realBalanceAfterExecution=Number((await page.request.get('/api/wallet').then(response=>response.json())).balance);
 		expect(realBalanceAfterExecution).toBeLessThan(Number(walletBeforeUnavailableOrder.balance));
 	}else{
@@ -2832,7 +2831,7 @@ test('Wallet shows the internal funding workflow only in REAL Mode and survives 
 		await expect(page.locator('.wallet-card-art')).toBeVisible();
 		await expect(page.locator('.wallet-signature-card')).toContainText('Available balance');
 		await expect(page.locator('.wallet-balance-value')).toHaveText('$5,000.00');
-		await expect(page.locator('.wallet-page-heading')).toContainText('DEMO · VIRTUAL');
+		await expect(page.locator('.wallet-page-heading .status-pill')).toHaveText('Demo · VIRTUAL');
 		await expect(page.locator('.wallet-balance-foot')).toContainText('Practice account · no real funds');
 		await expect(page.getByLabel('Payment method')).toHaveCount(0);
 		await expect(page.locator('.wallet-type-switch')).toHaveCount(0);
@@ -2845,7 +2844,7 @@ test('Wallet shows the internal funding workflow only in REAL Mode and survives 
 		await page.getByRole('button',{name:'Refresh wallet',exact:true}).click();
 		await expect(page.getByText('Loading wallet data…')).toHaveCount(0);
 		await expect(page.locator('.wallet-balance-value')).toHaveText('$5,000.00');
-		await expect(page.locator('.wallet-page-heading')).toContainText('DEMO · VIRTUAL');
+		await expect(page.locator('.wallet-page-heading .status-pill')).toHaveText('Demo · VIRTUAL');
 		await expect(page.locator('.wallet-balance-foot')).toContainText('Practice account · no real funds');
 		await page.unroute('**/api/funding/options');
 		await page.route('**/api/wallet',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Wallet data is temporarily unavailable.'})}));
@@ -2894,7 +2893,7 @@ test('DEMO trading supports cash-backed buy and owned-unit sell execution',async
 		const instrument=tradePage.getByRole('button',{name:new RegExp(symbol.replace('/','\\/'))});
 		await expect(instrument).toBeVisible();
 		await instrument.click();
-		await expect(tradePage.locator('.live-chart-data-status')).toContainText('S2 · Aurevia DEMO');
+		await expect(tradePage.locator('.live-chart-data-status')).toContainText('S2 · Aurevia Demo');
 		await expect(tradePage.getByText('Demo price',{exact:true}).first()).toBeVisible();
 		const startingWalletResponse=await tradePage.request.get('/api/wallet');
 		expect(startingWalletResponse.ok()).toBe(true);
@@ -3182,9 +3181,9 @@ test('DEMO accounts cannot access investments while REAL investments remain inte
 			expect(blockedFunding.status()).toBe(400);
 			expect((await blockedFunding.json()).error).toContain('provide only the internal wallet request fields');
 			expect(await page.request.get('/api/wallet').then(async response=>(await response.json()).transactions.length)).toBe(existingFunding.transactions.length);
-			const nonUsdDeposit=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'DEPOSIT',amount:0.001,currency:'BTC'}});
-			expect(nonUsdDeposit.status()).toBe(400);
-			expect((await nonUsdDeposit.json()).error).toContain('USD');
+			const legacyDeposit=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'DEPOSIT',amount:10,currency:'BTC'}});
+			expect(legacyDeposit.status()).toBe(409);
+			expect((await legacyDeposit.json()).error).toContain('evidence-first deposit form');
 			await page.goto('/wallet');
 			await page.getByRole('link',{name:'Deposit'}).click();
 			await expect(page.getByRole('button',{name:'Submit internal deposit request'})).toBeVisible();
@@ -3224,8 +3223,8 @@ test('DEMO accounts cannot access investments while REAL investments remain inte
 		const liveMarketResponse=await page.request.get('/api/live-markets?symbols=AAPL');
 		const liveMarket=await liveMarketResponse.json();
 		const walletBeforeRealOrder=Number((await page.request.get('/api/wallet').then(response=>response.json())).balance);
-		const liveQuote=liveMarket.quotes?.find((quote:{asset?:{id?:string}})=>quote.asset?.id==='AAPL');
-		const realOrder=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:tradeableInstrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:Number(liveQuote?.price??tradeableInstrument.price),observedAt:String(liveQuote?.updatedAt??tradeableInstrument.updatedAt.toISOString())}});
+		const liveQuote=liveMarket.quotes?.find((quote:{asset?:{id?:string};price?:number;ask?:number;updatedAt?:string})=>quote.asset?.id==='AAPL');
+		const realOrder=await page.request.post('/api/orders',{headers:{'Idempotency-Key':randomUUID()},data:{instrumentId:tradeableInstrument.id,side:'BUY',type:'MARKET',quantity:1,expectedPrice:Number(liveQuote?.ask??liveQuote?.price??tradeableInstrument.price),observedAt:String(liveQuote?.updatedAt??tradeableInstrument.updatedAt.toISOString())}});
 		const realOrderResult=await realOrder.json();
 		const realPositionsAfterOrder=await page.request.get('/api/positions').then(response=>response.json());
 		const realPortfolio=await page.request.get('/api/portfolio').then(response=>response.json());
@@ -3306,7 +3305,7 @@ test('admin investment initiation reserves once, honors withdrawal reservations,
 		await db.fundingRequest.create({data:{userId,type:FundingType.WITHDRAWAL,method:'E2E reserved withdrawal',amount:9000,currency:'USD',accountMode:'REAL',status:FundingStatus.PENDING_REVIEW,idempotencyKey:`e2e:${randomUUID()}`}});
 		const blocked=await adminPage.request.post('/api/admin/investments',{headers:{'Idempotency-Key':randomUUID()},data:{...payload,amount:91000}});
 		expect(blocked.status()).toBe(400);
-		expect((await blocked.json()).error).toBe('Insufficient available REAL account cash for this investment.');
+		expect((await blocked.json()).error).toBe('Insufficient available Real account cash for this investment.');
 		expect(await db.investmentRequest.count({where:{userId,opportunityId:opportunity.id}})).toBe(1);
 		expect(Number((await page.request.get('/api/wallet').then(response=>response.json())).balance)).toBe(initialBalance-750);
 
@@ -3404,7 +3403,7 @@ test('Aurevia AI support escalation reaches admin and admin response appears wit
 	expect((await notificationReply.json()).answer).toMatch(/\d+ unread notification/);
 	const investmentReply=await page.request.post('/api/support/assistant',{data:{question:'What are my investment requests and available plans?',conversationId:randomUUID()}});
 	expect(investmentReply.status()).toBe(200);
-	expect((await investmentReply.json()).answer).toContain('Investment allocations are not available in DEMO mode');
+	expect((await investmentReply.json()).answer).toContain('Investment allocations are not available in Demo mode');
 	const paymentReply=await page.request.post('/api/support/assistant',{data:{question:'How do I make a deposit?',conversationId:randomUUID()}});
 	expect((await paymentReply.json()).answer).toContain('DEMO');
 	expect((await paymentReply.json()).answer).toContain('DEMO funds are virtual and remain separate from REAL account balances.');
@@ -3567,7 +3566,7 @@ test('profile completion and administrator identity review progress the account 
 	const tierAccount=adminPage.locator('.admin-tier-account').filter({hasText:user.email});
 	await expect(tierAccount).toBeVisible();
 	await tierAccount.locator('summary').click();
-	await expect(tierAccount.getByRole('link',{name:/Permanent deletion controls/})).toHaveAttribute('href',new RegExp(`/admin/users\\?search=${encodeURIComponent(isolated.id)}`));
+	await expect(tierAccount.getByRole('link',{name:/Permanent deletion controls/})).toHaveAttribute('href',new RegExp(`/admin\\?search=${encodeURIComponent(isolated.id)}#users`));
 	await tierAccount.getByRole('button',{name:'Hide from this list'}).click();
 	await expect(tierAccount).toHaveCount(0);
 	await adminPage.getByRole('button',{name:/Show hidden accounts/}).click();
@@ -3611,17 +3610,18 @@ test('administrator email sign-in persists through refresh and logout removes ad
 	await page.getByRole('checkbox',{name:/Replace another active Aurevia session/}).check();
 	await page.getByRole('button',{name:'Enter control center'}).click();
 	await page.waitForURL(/\/admin$/);
-	await expect(page.getByRole('heading',{name:'CRM Dashboard'})).toBeVisible();
-	await expect(page.getByRole('navigation',{name:'Administrator navigation'}).getByRole('link',{name:'CRM Dashboard'})).toBeVisible();
+	await expect(page.getByRole('heading',{name:'Admin Dashboard',exact:true})).toBeVisible();
+	await expect(page.getByRole('navigation',{name:'Administrator navigation'}).getByRole('link',{name:'Overview'})).toBeVisible();
 	await page.setViewportSize({width:390,height:844});
 	await page.getByRole('button',{name:'Open admin menu'}).click();
 	const adminNavigation=page.getByRole('navigation',{name:'Administrator navigation'});
-	await expect(adminNavigation.getByRole('link',{name:'CRM Dashboard'})).toBeVisible();
-	await expect(adminNavigation.getByRole('link',{name:'Verified accounts'})).toBeVisible();
-	await expect(adminNavigation.getByRole('link',{name:'Funding'})).toBeVisible();
+	await expect(adminNavigation.getByRole('link',{name:'Overview'})).toBeVisible();
+	await expect(adminNavigation.getByRole('link',{name:'User Management'})).toBeVisible();
+	await expect(adminNavigation.getByRole('link',{name:'Deposit Review'})).toBeVisible();
+	await expect(adminNavigation.getByRole('link',{name:'Withdrawal Review'})).toBeVisible();
 	expect(await page.getByRole('navigation',{name:'Primary navigation'}).count()).toBe(0);
 	await page.reload();
-	await expect(page.getByRole('heading',{name:'CRM Dashboard'})).toBeVisible();
+	await expect(page.getByRole('heading',{name:'Admin Dashboard',exact:true})).toBeVisible();
 	await page.setViewportSize({width:1440,height:900});
 	await logout(page);
 	await expect(page).toHaveURL(/\/login/);
@@ -3716,7 +3716,7 @@ test('administrator sessions stay in the isolated console and cannot use custome
 	await loginAs(page,fixture('ADMIN_EMAIL'),fixture('ADMIN_PASSWORD'));
 	await page.goto('/dashboard');
 	await expect(page).toHaveURL(/\/admin$/);
-	await expect(page.getByRole('heading',{name:'CRM Dashboard'})).toBeVisible();
+	await expect(page.getByRole('heading',{name:'Admin Dashboard',exact:true})).toBeVisible();
 	await expect(page.getByRole('link',{name:'User portal'})).toHaveCount(0);
 	expect((await page.request.get('/api/profile')).status()).toBe(403);
 	await page.goto('/wallet');
@@ -3764,7 +3764,7 @@ test('completed personal details remain read-only during the 60-day lock window'
 test('administrator user and KYC actions persist and report protected actions',async({page})=>{
 	await loginAs(page,fixture('ADMIN_EMAIL'),fixture('ADMIN_PASSWORD'));
 	await page.goto('/admin');
-	await expect(page.getByRole('heading',{name:'CRM Dashboard'})).toBeVisible();
+	await expect(page.getByRole('heading',{name:'Admin Dashboard',exact:true})).toBeVisible();
 	const shortcuts=page.getByRole('navigation',{name:'Administrator dashboard shortcuts'});
 	for(const label of ['Users','KYC verification','Funding','Investments','Orders and ledger','Settings'])await expect(shortcuts.getByRole('link',{name:label})).toBeVisible();
 	const users=await page.request.get('/api/admin/users').then(response=>response.json());
@@ -3946,7 +3946,7 @@ test('Aurevia AI activity is redacted and visible only to administrators',async(
 	const previewOrders=await page.request.get('/api/orders').then(response=>response.json() as Promise<Array<{id:string}>>);
 	expect(previewOrders.map(order=>order.id)).toEqual(beforeOrders.map(order=>order.id));
 	await confirmOrder.click();
-	await expect(page.getByText(/Your explicitly confirmed DEMO order/)).toBeVisible();
+	await expect(page.getByText(/Your explicitly confirmed Demo order/)).toBeVisible();
 	const ordersResponse=await page.request.get('/api/orders');
 	const afterOrders=await ordersResponse.json() as Array<{id:string;instrument:{symbol:string};side:string;quantity:string;status:string}>;
 	const confirmation=await page.locator('.nova-message').last().innerText();
@@ -4042,13 +4042,12 @@ for(const viewport of responsiveViewports){
 					await expect(page.locator('html'),`${route} (${theme})`).toHaveAttribute('data-theme-name',theme);
 					await expect(page.locator('main').first(),route).toBeVisible();
 					if(await page.locator('h1:visible').count())await expect(page.locator('h1:visible').first(),route).toBeVisible();
-					const crmDashboardLink=page.locator('#admin-navigation a[href="/admin"]');
-					await expect(crmDashboardLink,route).toHaveCount(1);
-					if(viewport.width>=1280)await expect(crmDashboardLink,route).toBeVisible();
+					const adminOverviewLink=page.locator('#admin-navigation a[href="/admin#overview"]');
+					await expect(adminOverviewLink,route).toHaveCount(1);
+					if(viewport.width>=1280)await expect(adminOverviewLink,route).toBeVisible();
 					else await expect(page.getByRole('button',{name:'Open admin menu'}),route).toBeVisible();
 					await expect(page.locator('.admin-nav-loading'),route).toHaveCount(0);
-					await expect(page.locator('.admin-scope'),route).toBeVisible();
-					expect(await page.locator('.admin-scope').evaluate(element=>getComputedStyle(element).minWidth),route).toBe('0px');
+					expect(await page.locator('main').first().evaluate(element=>getComputedStyle(element).minWidth),route).toBe('0px');
 					if(route==='/admin'&&viewport.width===1366){
 						const searchBounds=await page.locator('.admin-global-search').boundingBox();
 						const metaBounds=await page.locator('.admin-topbar-meta').boundingBox();
@@ -4081,7 +4080,7 @@ test('admin pages require an administrator session before rendering',async({page
 	expect([302,307]).toContain(userResponse.status());
 });
 
-test('authenticated and admin workspaces stay centered on ultrawide screens',async({browser})=>{
+test('authenticated and admin workspaces stay centered in their available ultrawide space',async({browser})=>{
 	const viewport={width:2560,height:1440};
 	const userContext=await browser.newContext({viewport,reducedMotion:'reduce'});
 	const userPage=await userContext.newPage();
@@ -4091,7 +4090,16 @@ test('authenticated and admin workspaces stay centered on ultrawide screens',asy
 		const userBounds=await userPage.locator('main.account-page').boundingBox();
 		expect(userBounds).not.toBeNull();
 		expect(userBounds!.width).toBe(1440);
-		expect(userBounds!.x+userBounds!.width/2).toBe((viewport.width)/2);
+		const userWorkspaceCenter=await userPage.evaluate(()=>{
+			const sidebar=document.querySelector<HTMLElement>('.user-app-sidebar');
+			if(!sidebar)return null;
+			const bounds=sidebar.getBoundingClientRect();
+			const leftInset=Number.parseFloat(getComputedStyle(sidebar).left);
+			const rightGutter=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--aurevia-layout-gutter'));
+			return (bounds.right+leftInset+window.innerWidth-rightGutter)/2;
+		});
+		expect(userWorkspaceCenter).not.toBeNull();
+		expect(userBounds!.x+userBounds!.width/2).toBe(userWorkspaceCenter);
 	}finally{
 		await userContext.close();
 	}
@@ -4227,7 +4235,7 @@ test('DEMO deposits and withdrawals are unavailable in the wallet and rejected b
 	expect(options).toMatchObject({accountMode:'DEMO',fundingStatus:'DEMO',realFundingAvailable:false,realWithdrawalAvailable:false,internalLedgerOnly:true});
 	const fundingCount=await db.fundingRequest.count({where:{userId:user.id,accountMode:'DEMO'}});
 	await page.goto('/wallet?action=DEPOSIT');
-	await expect(page.getByRole('status').filter({hasText:'Deposits and withdrawals are available in REAL Mode only.'})).toBeVisible();
+	await expect(page.getByRole('status').filter({hasText:'Deposits and withdrawals are available in Real Mode only.'})).toBeVisible();
 	await expect(page.getByRole('button',{name:/Deposit|Withdrawal/})).toHaveCount(0);
 	await expect(page.getByLabel('Bitcoin address')).toHaveCount(0);
 	await expect(page.locator('input[type="file"]')).toHaveCount(0);
@@ -4244,10 +4252,10 @@ test('DEMO deposits and withdrawals are unavailable in the wallet and rejected b
 
 	const demoDeposit=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'DEPOSIT',amount:25,currency:'USD',accountMode:'REAL'}});
 	expect(demoDeposit.status()).toBe(403);
-	expect((await demoDeposit.json()).error).toBe('Deposits and withdrawals are available in REAL Mode only.');
+	expect((await demoDeposit.json()).error).toBe('Deposits and withdrawals are available in Real Mode only.');
 	const demoWithdrawal=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'WITHDRAWAL',amount:10,currency:'USD',accountMode:'REAL'}});
 	expect(demoWithdrawal.status()).toBe(403);
-	expect((await demoWithdrawal.json()).error).toBe('Deposits and withdrawals are available in REAL Mode only.');
+	expect((await demoWithdrawal.json()).error).toBe('Deposits and withdrawals are available in Real Mode only.');
 	const directRealBitcoin=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'DEPOSIT',amount:0.001,currency:'BTC',accountMode:'REAL'}});
 	expect(directRealBitcoin.status()).toBe(403);
 	expect(await db.fundingRequest.count({where:{userId:user.id,accountMode:'DEMO'}})).toBe(fundingCount);
@@ -4372,7 +4380,7 @@ test('DEMO users cannot access REAL records or receipt uploads',async({browser,p
 		const options=await page.request.get('/api/funding/options').then(response=>response.json());
 		expect(options).toMatchObject({accountMode:'DEMO',fundingStatus:'DEMO',realFundingAvailable:false,realWithdrawalAvailable:false});
 		await page.goto('/wallet?action=DEPOSIT');
-		await expect(page.getByRole('status').filter({hasText:'Deposits and withdrawals are available in REAL Mode only.'})).toBeVisible();
+		await expect(page.getByRole('status').filter({hasText:'Deposits and withdrawals are available in Real Mode only.'})).toBeVisible();
 		await expect(page.locator('input[type="file"]')).toHaveCount(0);
 		const realRequestDetail=await page.request.get(`/api/funding/${inaccessibleRealRequest.id}`);
 		expect(realRequestDetail.status()).toBe(404);
@@ -4564,10 +4572,10 @@ test('DEMO funding stays disabled regardless of user deposit and withdrawal perm
 		await expect(adminPage.getByRole('button',{name:`Enable deposits for ${userProfile.email}`})).toBeVisible();
 		const blockedDeposit=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'DEPOSIT',amount:25,currency:'USD'}});
 		expect(blockedDeposit.status()).toBe(403);
-		expect((await blockedDeposit.json()).error).toBe('Deposits and withdrawals are available in REAL Mode only.');
+		expect((await blockedDeposit.json()).error).toBe('Deposits and withdrawals are available in Real Mode only.');
 		const blockedWithdrawal=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'WITHDRAWAL',amount:10,currency:'USD'}});
 		expect(blockedWithdrawal.status()).toBe(403);
-		expect((await blockedWithdrawal.json()).error).toBe('Deposits and withdrawals are available in REAL Mode only.');
+		expect((await blockedWithdrawal.json()).error).toBe('Deposits and withdrawals are available in Real Mode only.');
 		const enabled=await adminPage.request.patch('/api/admin/users',{data:{userId:userProfile.id,depositEnabled:true,withdrawalEnabled:true}});
 		expect(enabled.ok()).toBeTruthy();
 		const deposit=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'DEPOSIT',amount:25,currency:'USD'}});
@@ -4580,7 +4588,7 @@ test('DEMO funding stays disabled regardless of user deposit and withdrawal perm
 		const legacyDemoRequest=await db.fundingRequest.create({data:{userId:userProfile.id,type:'DEPOSIT',method:'Legacy DEMO funding request',amount:25,currency:'USD',accountMode:'DEMO',status:'PENDING_REVIEW',idempotencyKey:randomUUID()}});
 		const legacyApproval=await adminPage.request.patch('/api/admin/funding',{data:{id:legacyDemoRequest.id,decision:'APPROVED'}});
 		expect(legacyApproval.status()).toBe(409);
-		expect((await legacyApproval.json()).error).toContain('REAL Mode only');
+		expect((await legacyApproval.json()).error).toContain('Real Mode only');
 		expect(await db.ledgerTransaction.findUnique({where:{reference:`FUNDING:${legacyDemoRequest.id}:APPROVED`}})).toBeNull();
 		const legacyRejection=await adminPage.request.patch('/api/admin/funding',{data:{id:legacyDemoRequest.id,decision:'REJECTED'}});
 		expect(legacyRejection.status()).toBe(200);
@@ -4598,16 +4606,48 @@ test('DEMO funding stays disabled regardless of user deposit and withdrawal perm
 test('approved internal deposit receipts show gross amount, deducted fee, net credit, and administrator audit',async({browser,page})=>{
 	const adminContext=await browser.newContext();
 	const adminPage=await adminContext.newPage();
+	const previousInstructions=await db.systemSetting.findUnique({where:{key:bankDepositInstructionsKey}});
+	let beneficiaryId='';
 	try{
 		await loginAs(adminPage,fixture('ADMIN_EMAIL'),fixture('ADMIN_PASSWORD'));
+		const configuredInstructions=await adminPage.request.put('/api/admin/deposit-instructions',{data:{
+			enabled:true,bankName:'Aurevia E2E Bank',accountName:'Aurevia E2E Receiving',accountNumber:'000123456789',
+			currency:'USD',instructions:'E2E test destination only. No payment is made.',
+		}});
+		expect(configuredInstructions.status()).toBe(200);
 		await loginAs(page,fixture('INVESTOR_EMAIL'),fixture('INVESTOR_PASSWORD'));
 		await selectAccountMode(page,'REAL');
 		const startingBalance=Number((await page.request.get('/api/wallet').then(response=>response.json())).balance);
-		const deposit=await page.request.post('/api/wallet',{headers:{'Idempotency-Key':randomUUID()},data:{type:'DEPOSIT',amount:100,currency:'USD',note:`E2E-${randomUUID()}`}});
-		expect(deposit.status()).toBe(201);
-		const request=await deposit.json();
-		const evidence=await page.request.post(`/api/wallet/${request.id}/receipt`,{multipart:{file:{name:'deposit.png',mimeType:'image/png',buffer:PNG.sync.write(new PNG({width:1,height:1}))}}});
-		expect(evidence.status()).toBe(201);
+		const beneficiary=await page.request.post('/api/wallet/withdrawal-beneficiaries',{data:{
+			fullName:'E2E Investor',bankName:'E2E Source Bank',accountNumber:'1234567890',countryCode:'US',
+			currency:'USD',nickname:'E2E source bank',preferred:true,
+		}});
+		expect(beneficiary.status()).toBe(201);
+		beneficiaryId=(await beneficiary.json()).beneficiary.id;
+		await page.goto('/wallet?action=DEPOSIT');
+		const depositForm=page.locator('[data-deposit-wizard]');
+		await expect(depositForm.getByLabel('Depositor full name')).toBeVisible();
+		await depositForm.getByLabel('Depositor full name').fill('E2E Investor');
+		await depositForm.getByLabel('Deposit amount (USD)').fill('100.00');
+		await depositForm.getByRole('button',{name:'Continue to payment evidence'}).click();
+		await depositForm.getByLabel('Payment evidence').setInputFiles({name:'deposit.png',mimeType:'image/png',buffer:PNG.sync.write(new PNG({width:1,height:1}))});
+		const transactionReference=`E2E-${randomUUID()}`;
+		await depositForm.getByLabel('Transaction reference (optional)').fill(transactionReference);
+		await depositForm.getByRole('button',{name:'Review deposit'}).click();
+		await depositForm.getByRole('checkbox').check();
+		const depositResponsePromise=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/wallet/deposits'&&response.request().method()==='POST');
+		await depositForm.getByRole('button',{name:'Submit deposit'}).click();
+		await expect(depositForm.getByRole('heading',{name:'Deposit submitted for review'})).toBeVisible();
+		const depositResponse=await depositResponsePromise;
+		expect(depositResponse.status()).toBe(201);
+		const submittedDeposit=await depositResponse.json() as {id:string};
+		const investorId=(await db.user.findUniqueOrThrow({where:{email:fixture('INVESTOR_EMAIL')},select:{id:true}})).id;
+		const persistedRequest=await db.fundingRequest.findUnique({where:{id:submittedDeposit.id}});
+		expect(persistedRequest,`Submitted bank deposit was not persisted for ${investorId}.`).toBeTruthy();
+		const afterRequest=await page.request.get('/api/wallet').then(response=>response.json());
+		const request=afterRequest.transactions.find((item:{id:string;type:string;status:string;amount:string;transactionReference?:string})=>item.id===submittedDeposit.id&&item.type==='DEPOSIT'&&item.status==='PENDING_REVIEW'&&item.amount==='100'&&item.transactionReference===transactionReference);
+		expect(request,`Wallet API omitted the newly submitted deposit in ${afterRequest.accountMode} mode: ${JSON.stringify(afterRequest.transactions.slice(0,5))}`).toBeTruthy();
+		expect(Number(afterRequest.balance)).toBe(startingBalance);
 		await logout(page);
 		const approval=await adminPage.request.patch('/api/admin/funding',{data:{id:request.id,decision:'APPROVED',note:'Administrator verified the internal ledger request'}});
 		expect(approval.status()).toBe(200);
@@ -4637,15 +4677,20 @@ test('approved internal deposit receipts show gross amount, deducted fee, net cr
 		const downloadPromise=page.waitForEvent('download');
 		await receiptDetails.getByRole('button',{name:'Download PDF'}).click();
 		expect((await downloadPromise).suggestedFilename()).toContain('approved');
-		await page.goto('/wallet?action=DEPOSIT');
-		const fundingReceipts=page.locator('.wallet-funding-receipts');
+		await page.goto('/wallet');
+		const fundingReceipts=page.locator('.wallet-ledger-records');
 		await expect(fundingReceipts).toBeVisible();
 		await expect(fundingReceipts).not.toHaveAttribute('open','');
 		await expect(fundingReceipts.locator('.wallet-receipt-list')).toBeHidden();
 		await fundingReceipts.locator(':scope > summary').click();
 		await expect(fundingReceipts).toHaveAttribute('open','');
 		await expect(fundingReceipts.locator('.wallet-receipt-list')).toBeVisible();
-	}finally{await adminContext.close();}
+	}finally{
+		if(beneficiaryId)await db.withdrawalDestination.deleteMany({where:{id:beneficiaryId}});
+		if(previousInstructions)await db.systemSetting.update({where:{key:bankDepositInstructionsKey},data:{value:previousInstructions.value}});
+		else await db.systemSetting.deleteMany({where:{key:bankDepositInstructionsKey}});
+		await adminContext.close();
+	}
 });
 
 test('DEMO investment submissions are denied without moving funds',async({page})=>{
@@ -5255,8 +5300,8 @@ test('Deleted Items enforces admin access and supports audited soft delete, bulk
 		await loginAs(userPage,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
 		expect((await userPage.request.get('/api/admin/deleted-items')).status()).toBe(403);
 		await userPage.goto('/admin/deleted-items');
-		await expect(userPage).toHaveURL(/\/admin\/login(?:\?.*)?$/);
-		await expect(userPage.getByRole('heading',{name:'Administrator sign in'})).toBeVisible();
+		await expect(userPage).toHaveURL(/\/dashboard$/);
+		await expect(userPage.getByRole('heading',{name:'My assets'})).toBeVisible();
 	}finally{await userContext.close();}
 	const adminId=await db.user.findUniqueOrThrow({where:{email:fixture('ADMIN_EMAIL')},select:{id:true}}).then(user=>user.id);
 	const suffix=randomUUID();
