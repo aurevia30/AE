@@ -45,11 +45,11 @@ export async function POST(request:Request){
   if(!(file instanceof File))throw new Error('INVALID_FILE');
   if(!allowedKinds.has(String(kind)))throw new Error('INVALID_DOCUMENT_TYPE');
   const bytes=Buffer.from(await file.arrayBuffer());
-  const uploaded=validatePrivateFileUpload(file,bytes,'kyc',maxBytes);
+  const uploaded=validatePrivateFileUpload(file,bytes,'proofOfAddress',maxBytes);
   if(!allowedTypes.has(uploaded.contentType))throw new Error('INVALID_FILE_TYPE');
-    const documentStorageKey=createPrivateObjectKey('kyc',user.id,uploaded.contentType);
+    const documentStorageKey=createPrivateObjectKey('proofOfAddress',user.id,uploaded.contentType);
     storageKey=documentStorageKey;
-    await uploadPrivateObject('kyc',user.id,documentStorageKey,bytes,uploaded.contentType);
+    await uploadPrivateObject('proofOfAddress',user.id,documentStorageKey,bytes,uploaded.contentType);
     storageUploaded=true;
   const document=await db.$transaction(async tx=>{
     const current=await tx.user.findUniqueOrThrow({where:{id:user.id},select:{kycStatus:true,approvedTier:true,accountMode:true,status:true,kyc:{select:{address:true}}}});
@@ -67,7 +67,7 @@ export async function POST(request:Request){
   });
   return NextResponse.json({id:document.id,status:document.status}, {status:201});
  }catch(error){
-    if(storageUploaded&&storageKey&&ownerId)await deletePrivateObject('kyc',ownerId,storageKey);
+    if(storageUploaded&&storageKey&&ownerId)await deletePrivateObject('proofOfAddress',ownerId,storageKey);
   if(error instanceof Error&&error.message==='UNAUTHORIZED')return NextResponse.json({error:'Unauthorized'},{status:401});
   if(error instanceof Error&&error.message==='ACCOUNT_UNAVAILABLE')return NextResponse.json({error:'This account is unavailable.'},{status:403});
   if(error instanceof Error&&error.message==='REAL_MODE_REQUIRED')return NextResponse.json({error:'Identity verification is available in Real mode only.'},{status:403});

@@ -1,24 +1,41 @@
 import {randomUUID} from 'node:crypto';
 import {getServerConfiguration} from './config/env';
 import {supabaseApiKeyHeaders} from './supabase-api-key-headers';
+import type {KycStorageBucket} from './kyc-supabase-client';
 
-export type PrivateStorageArea='kyc'|'avatar'|'receipt'|'support'|'clientStory'|'story'|'tax';
+export type PrivateStorageArea='kyc'|'kycIdentity'|'kycSelfie'|'proofOfAddress'|'avatar'|'receipt'|'support'|'clientStory'|'story'|'tax';
 
 type StorageConfiguration={baseUrl:string;serviceKey?:string;authorizationKey?:string;request?:(path:string,init?:RequestInit)=>Promise<Response>};
 type AreaConfiguration={bucket:string;maxBytes:number;maxBytesByMime?:Readonly<Record<string,number>>;mimeTypes:readonly string[];legacyPrefix:string};
 
 const areas:Record<PrivateStorageArea,AreaConfiguration>={
 	kyc:{bucket:'kyc-documents',maxBytes:15*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'kyc'},
+	kycIdentity:{bucket:'kyc-documents',maxBytes:15*1024*1024,mimeTypes:['image/jpeg','image/png','image/webp'],legacyPrefix:'kyc-documents'},
+	kycSelfie:{bucket:'kyc-selfies',maxBytes:15*1024*1024,mimeTypes:['image/jpeg','image/png','image/webp'],legacyPrefix:'kyc-selfies'},
+	proofOfAddress:{bucket:'proof-of-address',maxBytes:8*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'proof-of-address'},
 	avatar:{bucket:'avatars',maxBytes:5*1024*1024,mimeTypes:['image/jpeg','image/png','image/webp'],legacyPrefix:'avatars'},
-	receipt:{bucket:'wallet-receipts',maxBytes:10*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'receipts'},
-	support:{bucket:'support-attachments',maxBytes:10*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'support'},
-	clientStory:{bucket:'client-stories',maxBytes:5*1024*1024,mimeTypes:['image/jpeg','image/png','image/webp'],legacyPrefix:'client-stories'},
-	story:{bucket:'stories',maxBytes:50*1024*1024,maxBytesByMime:{'image/jpeg':5*1024*1024,'image/png':5*1024*1024,'image/webp':5*1024*1024},mimeTypes:['image/jpeg','image/png','image/webp','video/mp4','video/webm'],legacyPrefix:'stories'},
-	tax:{bucket:'tax-documents',maxBytes:12*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'tax'},
+	receipt:{bucket:'deposit-proofs',maxBytes:10*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'receipts'},
+	support:{bucket:'admin-documents',maxBytes:10*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'support'},
+	clientStory:{bucket:'admin-documents',maxBytes:5*1024*1024,mimeTypes:['image/jpeg','image/png','image/webp'],legacyPrefix:'client-stories'},
+	story:{bucket:'admin-documents',maxBytes:50*1024*1024,maxBytesByMime:{'image/jpeg':5*1024*1024,'image/png':5*1024*1024,'image/webp':5*1024*1024},mimeTypes:['image/jpeg','image/png','image/webp','video/mp4','video/webm'],legacyPrefix:'stories'},
+	tax:{bucket:'admin-documents',maxBytes:12*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'tax'},
 };
 
 export function getPrivateStorageBucketNames(){
-	return [...new Set(Object.values(areas).map(area=>area.bucket))];
+	return [...new Set(Object.entries(areas)
+		.filter(([area])=>!['kycIdentity','kycSelfie','proofOfAddress'].includes(area))
+		.map(([,config])=>config.bucket))];
+}
+
+export function getKycStorageBucketNames(){
+	return [...new Set(Object.values(kycAreaBuckets))];
+}
+
+export function kycStorageAreaForDocument(storageKey:string):PrivateStorageArea{
+	if(storageKey.startsWith('kyc-selfies/'))return 'kycSelfie';
+	if(storageKey.startsWith('proof-of-address/'))return 'proofOfAddress';
+	if(storageKey.startsWith('kyc-documents/'))return 'kycIdentity';
+	return 'kyc';
 }
 
 export async function privateStorageProviderErrorCode(response:Response){
@@ -47,6 +64,12 @@ const extensionByMime:Record<string,string>={
 };
 const maxSignedUrlSeconds=300;
 const kycEvidencePrefix='kyc-evidence';
+const kycAreaBuckets:Record<'kyc'|'kycIdentity'|'kycSelfie'|'proofOfAddress',KycStorageBucket>={
+	kyc:'kyc-documents',
+	kycIdentity:'kyc-documents',
+	kycSelfie:'kyc-selfies',
+	proofOfAddress:'proof-of-address',
+};
 
 export class PrivateStorageError extends Error {
 	constructor(message:string,readonly status=502){super(message);this.name='PrivateStorageError';}
@@ -86,6 +109,8 @@ export function isPrivateObjectKeyOwnedBy(area:PrivateStorageArea,ownerId:string
 	if(!allowedExtensions.includes(key.split('.').at(-1)?.toLowerCase()||''))return false;
 	const file=`[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(?:${allowedExtensions.join('|')})`;
 	if(area==='kyc'&&new RegExp(`^${kycEvidencePrefix}/${ownerId}/${file}$`,'i').test(key))return true;
+	if((area==='kycIdentity'||area==='kycSelfie'||area==='proofOfAddress')
+		&&new RegExp(`^${areas[area].legacyPrefix}/${ownerId}/${file}$`,'i').test(key))return true;
 	const canonical=new RegExp(`^${ownerId}/${file}$`,'i');
 	if(canonical.test(key))return true;
 	const legacyPrefix=areas[area].legacyPrefix;
@@ -105,7 +130,9 @@ export function createPrivateObjectKey(area:PrivateStorageArea,ownerId:string,co
 	const areaConfig=areas[area];
 	if(!areaConfig||!areaConfig.mimeTypes.includes(contentType)||!extensionByMime[contentType])throw new PrivateStorageError('Unsupported file type.',415);
 	const key=`${ownerId}/${randomUUID()}.${extensionByMime[contentType]}`;
-	return area==='kyc'?`${kycEvidencePrefix}/${key}`:key;
+	if(area==='kyc')return `${kycEvidencePrefix}/${key}`;
+	if(area==='kycIdentity'||area==='kycSelfie'||area==='proofOfAddress')return `${areaConfig.legacyPrefix}/${key}`;
+	return key;
 }
 
 export function hasMatchingFileExtension(filename:string,contentType:string){
@@ -115,10 +142,10 @@ export function hasMatchingFileExtension(filename:string,contentType:string){
 }
 
 async function storageTarget(area:PrivateStorageArea,key:string){
-	if(area==='kyc'&&key.startsWith(`${kycEvidencePrefix}/`)){
+	if((area==='kyc'&&key.startsWith(`${kycEvidencePrefix}/`))||area==='kycIdentity'||area==='kycSelfie'||area==='proofOfAddress'){
 		try{
 			const {createKycSupabaseClient}=await import('./kyc-supabase-client');
-			const client=createKycSupabaseClient();
+			const client=createKycSupabaseClient(kycAreaBuckets[area]);
 			return {config:{baseUrl:client.url,request:client.request},bucket:client.bucket};
 		}catch(error){
 			if(error instanceof Error&&error.message==='KYC_STORAGE_CONFIGURATION_MISSING'){
@@ -141,8 +168,9 @@ async function verifyPrivateBucket(config:StorageConfiguration,bucket:string){
 	const cached=privateBucketCache.get(cacheKey);
 	if(cached&&cached.expiresAt>Date.now())return cached.promise;
 	const promise=(async()=>{
-		const areaConfig=bucket==='kyc-evidence'?areas.kyc:Object.values(areas).find(area=>area.bucket===bucket);
-		if(!areaConfig)throw new PrivateStorageError('Private storage bucket is not supported.',503);
+		const bucketAreas=Object.values(areas).filter(area=>area.bucket===bucket);
+		if(!bucketAreas.length)throw new PrivateStorageError('Private storage bucket is not supported.',503);
+		const requiredMaxBytes=Math.max(...bucketAreas.map(area=>area.maxBytes));
 		let response:Response;
 		try{response=await storageFetch(config,`bucket/${encodeURIComponent(bucket)}`,{cache:'no-store',signal:AbortSignal.timeout(5_000)})}
 		catch{throw new PrivateStorageError('Private file storage is unavailable.',503)}
@@ -160,7 +188,7 @@ async function verifyPrivateBucket(config:StorageConfiguration,bucket:string){
 		}
 		const result=await response.json() as {id?:string;public?:boolean;file_size_limit?:number|null};
 		if(result.id!==bucket||result.public!==false)throw new PrivateStorageError('Configured file storage bucket must exist and be private.',503);
-		if(typeof result.file_size_limit==='number'&&result.file_size_limit<areaConfig.maxBytes)throw new PrivateStorageError(`Private storage bucket "${bucket}" has a file-size limit below the required ${areaConfig.maxBytes} bytes. Ask an administrator to adjust the bucket configuration.`,503);
+		if(typeof result.file_size_limit==='number'&&result.file_size_limit<requiredMaxBytes)throw new PrivateStorageError(`Private storage bucket "${bucket}" has a file-size limit below the required ${requiredMaxBytes} bytes. Ask an administrator to adjust the bucket configuration.`,503);
 	})().catch(error=>{privateBucketCache.delete(cacheKey);throw error});
 	privateBucketCache.set(cacheKey,{expiresAt:Date.now()+60_000,promise});
 	return promise;

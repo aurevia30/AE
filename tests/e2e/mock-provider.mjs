@@ -1,7 +1,7 @@
 import http from 'node:http';
 const codes=new Map();
 const counts={email:0,sms:0};
-const buckets=new Set(['kyc-documents','kyc-evidence','avatars','wallet-receipts','support-attachments','client-stories','stories','tax-documents']);
+const buckets=new Set(['avatars','kyc-documents','kyc-selfies','proof-of-address','deposit-proofs','withdrawal-documents','user-documents','admin-documents','kyc-evidence','profile-avatars','wallet-receipts','support-attachments','client-stories','stories','tax-documents']);
 const isolatedStorageJwt=`header.${Buffer.from(JSON.stringify({role:'service_role'})).toString('base64url')}.signature`;
 const storageObjects=new Map();
 

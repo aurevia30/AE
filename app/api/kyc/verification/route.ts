@@ -84,7 +84,7 @@ export async function GET(){
 }
 
 export async function POST(request:Request){
-	const uploadedObjects:{ownerId:string;key:string}[]=[];
+	const uploadedObjects:{ownerId:string;key:string;area:'kycIdentity'|'kycSelfie'}[]=[];
 	try{
 		const user=await requireUser();
 		rateLimit(`kyc-verification-submit:${user.id}`,3,60*60_000);
@@ -164,9 +164,10 @@ export async function POST(request:Request){
 			throw new KycInputError('This exact evidence set was already submitted. Review the existing case or update the evidence before resubmitting.',409);
 		}
 		for(const item of validated){
-			const key=createPrivateObjectKey('kyc',user.id,item.mime);
-			uploadedObjects.push({ownerId:user.id,key});
-			await uploadPrivateObject('kyc',user.id,key,item.bytes,item.mime);
+			const area=item.side==='SELFIE'?'kycSelfie':'kycIdentity';
+			const key=createPrivateObjectKey(area,user.id,item.mime);
+			uploadedObjects.push({ownerId:user.id,key,area});
+			await uploadPrivateObject(area,user.id,key,item.bytes,item.mime);
 		}
 
 		const now=new Date();
@@ -273,7 +274,7 @@ export async function POST(request:Request){
 	}catch(error){
 		await Promise.all(uploadedObjects.map(async object=>{
 			try{
-				const deleted=await deletePrivateObject('kyc',object.ownerId,object.key);
+				const deleted=await deletePrivateObject(object.area,object.ownerId,object.key);
 				if(!deleted)console.error('KYC evidence cleanup is pending.',{ownerId:object.ownerId});
 			}catch(cleanupError){
 				console.error('KYC evidence cleanup failed.',{ownerId:object.ownerId,errorType:cleanupError instanceof Error?cleanupError.name:'UnknownError'});

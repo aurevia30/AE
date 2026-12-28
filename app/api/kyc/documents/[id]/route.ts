@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 import {AccountMode} from '@prisma/client';
 import {requireUser} from '@/lib/auth';
 import {db} from '@/lib/db';
-import {createPrivateSignedUrl,PrivateStorageError} from '@/lib/private-storage';
+import {createPrivateSignedUrl,kycStorageAreaForDocument,PrivateStorageError} from '@/lib/private-storage';
 import {createEncryptedPrivateFileResponse,PrivateFileEncryptionError} from '@/lib/private-file-server';
 
 export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}){
@@ -17,7 +17,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
 		await db.auditLog.create({data:{actorId:user.id,action:'KYC_EVIDENCE_ACCESSED',entity:'KYC_DOCUMENT',entityId:document.id,metadata:{kind:document.kind}}});
 		const encrypted=await createEncryptedPrivateFileResponse({area:'kyc',ownerId:document.userId,storageKey:document.storageKey,readerId:user.id});
 		if(encrypted)return encrypted;
-		const url=await createPrivateSignedUrl('kyc',document.userId,document.storageKey);
+		const url=await createPrivateSignedUrl(kycStorageAreaForDocument(document.storageKey),document.userId,document.storageKey);
 		const {storageKey,...safeDocument}=document;
 		return NextResponse.json({...safeDocument,url},{headers:{'Cache-Control':'private, no-store'}});
 	}catch(error){

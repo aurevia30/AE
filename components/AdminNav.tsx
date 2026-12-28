@@ -27,6 +27,49 @@ const groups=[
 		{href:'/admin#audit',label:'Audit Logs',icon:Activity},
 		{href:'/admin#settings',label:'Platform Settings',icon:SlidersHorizontal},
 	]},
+	{title:'Account review',links:[
+		{href:'/admin/users',label:'Users',icon:UsersRound},
+		{href:'/admin/reviews',label:'Financial reviews',icon:ReceiptText},
+		{href:'/admin/kyc',label:'Identity verification',icon:ShieldCheck},
+		{href:'/admin/verified-accounts',label:'Verified accounts',icon:ShieldCheck},
+		{href:'/admin/tiers',label:'Tier reviews',icon:UsersRound},
+		{href:'/admin/waitlist',label:'Waitlist',icon:UsersRound},
+		{href:'/admin/sessions',label:'Sessions',icon:ShieldCheck},
+	]},
+	{title:'Finance & operations',links:[
+		{href:'/admin/payments',label:'Payments',icon:WalletCards},
+		{href:'/admin/approved-deposits',label:'Approved deposits',icon:ReceiptText},
+		{href:'/admin/approved-withdrawals',label:'Approved withdrawals',icon:ReceiptText},
+		{href:'/admin/settlements',label:'Settlements',icon:WalletCards},
+		{href:'/admin/wallet',label:'Wallet',icon:WalletCards},
+		{href:'/admin/bank',label:'Platform bank',icon:Building2},
+		{href:'/admin/crypto-deposits',label:'Crypto deposits',icon:WalletCards},
+		{href:'/admin/receipts',label:'Receipts',icon:ReceiptText},
+		{href:'/admin/operations',label:'Orders & ledger',icon:BriefcaseBusiness},
+		{href:'/admin/positions',label:'Positions',icon:BriefcaseBusiness},
+		{href:'/admin/investments',label:'Investments',icon:BriefcaseBusiness},
+		{href:'/admin/community',label:'Community finance',icon:Building2},
+		{href:'/admin/cards',label:'Cards',icon:WalletCards},
+		{href:'/admin/tax-services',label:'Tax services',icon:ReceiptText},
+	]},
+	{title:'Platform & content',links:[
+		{href:'/admin/markets',label:'Markets',icon:Settings2},
+		{href:'/admin/providers',label:'Providers',icon:Building2},
+		{href:'/admin/command-center',label:'Command center',icon:SlidersHorizontal},
+		{href:'/admin/settings',label:'Settings',icon:Settings2},
+		{href:'/admin/assistant',label:'AI activity',icon:Activity},
+		{href:'/admin/notices',label:'Notices',icon:Bell},
+		{href:'/admin/broadcasts',label:'Broadcasts',icon:Bell},
+		{href:'/admin/support',label:'Support',icon:UsersRound},
+		{href:'/admin/content',label:'Content',icon:LayoutDashboard},
+		{href:'/admin/news-feed',label:'News feed',icon:LayoutDashboard},
+		{href:'/admin/stories',label:'Stories',icon:LayoutDashboard},
+	]},
+	{title:'Records & activity',links:[
+		{href:'/admin/audit-logs',label:'Audit logs',icon:Activity},
+		{href:'/admin/activity',label:'Activity management',icon:Activity},
+		{href:'/admin/deleted-items',label:'Deleted items',icon:ReceiptText},
+	]},
 ];
 
 export default function AdminNav(){
@@ -48,7 +91,7 @@ export default function AdminNav(){
 	const close=()=>setOpen(false);
 	const title=groups.flatMap(group=>group.links).find(link=>{
 		const [path,hash]=link.href.split('#');
-		return pathname===path&&currentHash===(hash||'overview');
+		return pathname===path&&(path!=='/admin'||currentHash===(hash||'overview'));
 	})?.label||'Admin workspace';
 	const goBack=useCallback(()=>{
 		if(window.history.length>1)router.back();
@@ -61,7 +104,7 @@ export default function AdminNav(){
 		updateHash();
 		window.addEventListener('hashchange',updateHash);
 		return()=>window.removeEventListener('hashchange',updateHash);
-	},[]);
+	},[pathname]);
 	useEffect(()=>{
 		const update=()=>setNow(new Date());
 		update();
@@ -152,7 +195,7 @@ export default function AdminNav(){
 					<h2>{group.title}</h2>
 					{group.links.map(({href,label,icon:Icon})=>{
 						const [path,hash]=href.split('#');
-						const isActive=pathname===path&&currentHash===(hash||'overview');
+						const isActive=pathname===path&&(path!=='/admin'||currentHash===(hash||'overview'));
 						return <Link key={href} href={href} title={label} onClick={close} aria-current={isActive?'page':undefined}><AureviaIcon icon={Icon} size={16}/><span>{label}</span>{href==='/admin#audit'&&hasUnreadActivity&&<span className="admin-unread-dot" aria-label="New admin activity"/>}</Link>;
 					})}
 				</section>)}</div>:<p className="admin-nav-loading">Administrator access required</p>}

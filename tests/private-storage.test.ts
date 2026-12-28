@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {createPrivateObjectKey,createPrivateSignedUrl,deletePrivateObject,getPrivateStorageBucketNames,hasMatchingFileExtension,isPrivateObjectKeyOwnedBy,PrivateStorageError,uploadPrivateObject} from '../lib/private-storage';
+import {createPrivateObjectKey,createPrivateSignedUrl,deletePrivateObject,getKycStorageBucketNames,getPrivateStorageBucketNames,hasMatchingFileExtension,isPrivateObjectKeyOwnedBy,kycStorageAreaForDocument,PrivateStorageError,uploadPrivateObject} from '../lib/private-storage';
 import {createKycSupabaseClient} from '../lib/kyc-supabase-client';
 
 vi.mock('server-only',()=>({}));
@@ -20,9 +20,75 @@ beforeEach(()=>{
 describe('private Storage ownership and upload validation',()=>{
 	it('lists every application bucket that must remain private',()=>{
 		expect(getPrivateStorageBucketNames()).toEqual(expect.arrayContaining([
-			'kyc-documents','avatars','wallet-receipts','support-attachments',
+			'kyc-documents','avatars','deposit-proofs','admin-documents',
 			'client-stories','stories','tax-documents',
 		]));
+		expect(getKycStorageBucketNames()).toEqual(['kyc-documents','kyc-selfies','proof-of-address']);
+	});
+
+	it('routes each KYC evidence type to its dedicated private Storage bucket',()=>{
+		const identity=createPrivateObjectKey('kycIdentity',owner,'image/jpeg');
+		const selfie=createPrivateObjectKey('kycSelfie',owner,'image/jpeg');
+		const proof=createPrivateObjectKey('proofOfAddress',owner,'application/pdf');
+		expect(identity).toMatch(/^kyc-documents\/user_123\//);
+		expect(selfie).toMatch(/^kyc-selfies\/user_123\//);
+		expect(proof).toMatch(/^proof-of-address\/user_123\//);
+		expect(kycStorageAreaForDocument(identity)).toBe('kycIdentity');
+		expect(kycStorageAreaForDocument(selfie)).toBe('kycSelfie');
+		expect(kycStorageAreaForDocument(proof)).toBe('proofOfAddress');
+		expect(kycStorageAreaForDocument(key)).toBe('kyc');
+	});
+
+	it('routes active non-KYC uploads to the available buckets',async()=>{
+		vi.stubEnv('SUPABASE_URL','https://mapped-storage.example.test');
+		vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
+		const expectedBuckets={
+			avatar:'avatars',
+			receipt:'deposit-proofs',
+			support:'admin-documents',
+			tax:'admin-documents',
+			clientStory:'admin-documents',
+			story:'admin-documents',
+		} as const;
+		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
+			const match=/\/storage\/v1\/bucket\/([^/?]+)/.exec(String(input));
+			if(match){
+				const bucket=decodeURIComponent(match[1]);
+				return new Response(JSON.stringify({id:bucket,public:false,file_size_limit:bucket==='admin-documents'?50*1024*1024:15*1024*1024}),{status:200});
+			}
+			return new Response('{}',{status:200});
+		});
+		vi.stubGlobal('fetch',fetchMock);
+
+		for(const [area,bucket] of Object.entries(expectedBuckets) as [keyof typeof expectedBuckets,typeof expectedBuckets[keyof typeof expectedBuckets]][]){
+			const key=createPrivateObjectKey(area,owner,'image/png');
+			await uploadPrivateObject(area,owner,key,Buffer.from('image'),'image/png');
+			expect(fetchMock.mock.calls.some(([input])=>String(input).includes(`/storage/v1/object/${bucket}/`))).toBe(true);
+		}
+	});
+
+	it('uploads KYC identity, selfie, and address evidence to their assigned buckets',async()=>{
+		vi.stubEnv('KYC_SUPABASE_URL','https://mapped-kyc-storage.example.test');
+		vi.stubEnv('KYC_SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
+		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
+			const match=/\/storage\/v1\/bucket\/([^/?]+)/.exec(String(input));
+			if(match){
+				const bucket=decodeURIComponent(match[1]);
+				return new Response(JSON.stringify({id:bucket,public:false,file_size_limit:15*1024*1024}),{status:200});
+			}
+			return new Response('{}',{status:200});
+		});
+		vi.stubGlobal('fetch',fetchMock);
+
+		for(const [area,bucket,type] of [
+			['kycIdentity','kyc-documents','image/jpeg'],
+			['kycSelfie','kyc-selfies','image/jpeg'],
+			['proofOfAddress','proof-of-address','application/pdf'],
+		] as const){
+			const key=createPrivateObjectKey(area,owner,type);
+			await uploadPrivateObject(area,owner,key,Buffer.from('evidence'),type);
+			expect(fetchMock.mock.calls.some(([input])=>String(input).includes(`/storage/v1/object/${bucket}/`))).toBe(true);
+		}
 	});
 
 	it('generates user-namespaced opaque keys with a normalized extension',()=>{
@@ -44,21 +110,21 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
 			const url=String(input);
-			if(url.endsWith('/storage/v1/bucket/stories'))return new Response(JSON.stringify({id:'stories',public:false}),{status:200});
+			if(url.endsWith('/storage/v1/bucket/admin-documents'))return new Response(JSON.stringify({id:'admin-documents',public:false,file_size_limit:50*1024*1024}),{status:200});
 			return new Response('{}',{status:200});
 		});
 		vi.stubGlobal('fetch',fetchMock);
 		const videoKey=createPrivateObjectKey('story',owner,'video/mp4');
 		await uploadPrivateObject('story',owner,videoKey,Buffer.from('0000ftyp'),'video/mp4');
 		expect(fetchMock).toHaveBeenCalledTimes(2);
-		expect(String(fetchMock.mock.calls[1][0])).toContain('/storage/v1/object/stories/user_123/');
+		expect(String(fetchMock.mock.calls[1][0])).toContain('/storage/v1/object/admin-documents/user_123/');
 	});
 
 	it('records only sanitized provider details for a rejected upload',async()=>{
 		vi.stubEnv('SUPABASE_URL','https://upload-error-storage.example.test');
 		vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
-			if(String(input).endsWith('/storage/v1/bucket/client-stories'))return new Response(JSON.stringify({id:'client-stories',public:false}),{status:200});
+			if(String(input).endsWith('/storage/v1/bucket/admin-documents'))return new Response(JSON.stringify({id:'admin-documents',public:false,file_size_limit:50*1024*1024}),{status:200});
 			return new Response(JSON.stringify({error:'Asset Already Exists',message:'do not log this provider response'}),{status:400});
 		});
 		vi.stubGlobal('fetch',fetchMock);
@@ -182,7 +248,7 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubEnv('KYC_SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 		const fetchMock=vi.fn(async(input:RequestInfo|URL,_init?:RequestInit)=>{
 			const url=String(input);
-			if(url.endsWith('/storage/v1/bucket/kyc-evidence'))return new Response(JSON.stringify({id:'kyc-evidence',public:false}),{status:200});
+			if(url.endsWith('/storage/v1/bucket/kyc-documents'))return new Response(JSON.stringify({id:'kyc-documents',public:false,file_size_limit:15*1024*1024}),{status:200});
 			return new Response('{}',{status:200});
 		});
 		vi.stubGlobal('fetch',fetchMock);
@@ -191,8 +257,8 @@ describe('private Storage ownership and upload validation',()=>{
 		await uploadPrivateObject('kyc',owner,kycKey,Buffer.from('%PDF-'),'application/pdf');
 
 		expect(kycKey).toMatch(/^kyc-evidence\/user_123\//);
-		expect(String(fetchMock.mock.calls[0][0])).toBe('https://kyc-upload.example.test/storage/v1/bucket/kyc-evidence');
-		expect(String(fetchMock.mock.calls[1][0])).toContain('https://kyc-upload.example.test/storage/v1/object/kyc-evidence/kyc-evidence/user_123/');
+		expect(String(fetchMock.mock.calls[0][0])).toBe('https://kyc-upload.example.test/storage/v1/bucket/kyc-documents');
+		expect(String(fetchMock.mock.calls[1][0])).toContain('https://kyc-upload.example.test/storage/v1/object/kyc-documents/kyc-evidence/user_123/');
 		const requestHeaders=new Headers(fetchMock.mock.calls[0][1]?.headers);
 		expect(requestHeaders.get('authorization')).toBe(`Bearer ${serviceRoleJwt}`);
 		expect(requestHeaders.get('apikey')).toBe('sb_secret_kyc-key');
@@ -204,7 +270,7 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubEnv('KYC_SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
 			const url=String(input);
-			if(url.endsWith('/storage/v1/bucket/kyc-evidence')){
+			if(url.endsWith('/storage/v1/bucket/kyc-documents')){
 				return new Response(JSON.stringify({message:'Bucket not found'}),{status:404});
 			}
 			return new Response('{}',{status:200});
@@ -223,7 +289,7 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubEnv('KYC_SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
 			const url=String(input);
-			if(url.endsWith('/storage/v1/bucket/kyc-evidence'))return new Response(JSON.stringify({id:'kyc-evidence',public:false,file_size_limit:10*1024*1024}),{status:200});
+			if(url.endsWith('/storage/v1/bucket/kyc-documents'))return new Response(JSON.stringify({id:'kyc-documents',public:false,file_size_limit:10*1024*1024}),{status:200});
 			return new Response('{}',{status:200});
 		});
 		vi.stubGlobal('fetch',fetchMock);
@@ -245,12 +311,12 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubGlobal('fetch',fetchMock);
 		const client=createKycSupabaseClient();
 
-		const read=await client.request('bucket/kyc-evidence',{method:'GET'});
+		const read=await client.request('bucket/kyc-documents',{method:'GET'});
 		expect(read.status).toBe(200);
 		expect(fetchMock).toHaveBeenCalledTimes(3);
 
 		fetchMock.mockReset().mockRejectedValue(new Error('temporary network failure'));
-		await expect(client.request('object/kyc-evidence/key',{method:'POST'})).rejects.toThrow('temporary network failure');
+		await expect(client.request('object/kyc-documents/key',{method:'POST'})).rejects.toThrow('temporary network failure');
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
 
@@ -262,22 +328,22 @@ describe('private Storage ownership and upload validation',()=>{
 		const generated=createPrivateObjectKey('kyc',owner,'application/pdf');
 		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
 			const url=String(input);
-			if(url.endsWith('/storage/v1/bucket/kyc-evidence'))return new Response(JSON.stringify({id:'kyc-evidence',public:false}),{status:200});
-			return new Response(JSON.stringify({signedURL:`/object/sign/kyc-evidence/${generated}?token=short-lived`}),{status:200});
+			if(url.endsWith('/storage/v1/bucket/kyc-documents'))return new Response(JSON.stringify({id:'kyc-documents',public:false,file_size_limit:15*1024*1024}),{status:200});
+			return new Response(JSON.stringify({signedURL:`/object/sign/kyc-documents/${generated}?token=short-lived`}),{status:200});
 		});
 		vi.stubGlobal('fetch',fetchMock);
 
 		const signedUrl=await createPrivateSignedUrl('kyc',owner,generated,120);
 
-		expect(String(fetchMock.mock.calls[1][0])).toContain('https://aurevia-kyc.example.test/storage/v1/object/sign/kyc-evidence/kyc-evidence/user_123/');
-		expect(signedUrl).toContain('https://aurevia-kyc.example.test/storage/v1/object/sign/kyc-evidence/kyc-evidence/user_123/');
+		expect(String(fetchMock.mock.calls[1][0])).toContain('https://aurevia-kyc.example.test/storage/v1/object/sign/kyc-documents/kyc-evidence/user_123/');
+		expect(signedUrl).toContain('https://aurevia-kyc.example.test/storage/v1/object/sign/kyc-documents/kyc-evidence/user_123/');
 		expect(signedUrl).toContain('token=short-lived');
 	});
 
 	it('refuses to upload KYC evidence when the dedicated bucket is public',async()=>{
 		vi.stubEnv('KYC_SUPABASE_URL','https://kyc-public.example.test');
 		vi.stubEnv('KYC_SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
-		const fetchMock=vi.fn(async()=>new Response(JSON.stringify({id:'kyc-evidence',public:true}),{status:200}));
+		const fetchMock=vi.fn(async()=>new Response(JSON.stringify({id:'kyc-documents',public:true}),{status:200}));
 		vi.stubGlobal('fetch',fetchMock);
 		const generated=createPrivateObjectKey('kyc',owner,'application/pdf');
 
@@ -294,14 +360,14 @@ describe('private Storage ownership and upload validation',()=>{
 		const generated=createPrivateObjectKey('kyc',owner,'application/pdf');
 		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
 			const url=String(input);
-			if(url.endsWith('/storage/v1/bucket/kyc-evidence'))return new Response(JSON.stringify({id:'kyc-evidence',public:false}),{status:200});
+			if(url.endsWith('/storage/v1/bucket/kyc-documents'))return new Response(JSON.stringify({id:'kyc-documents',public:false,file_size_limit:15*1024*1024}),{status:200});
 			return new Response(null,{status:204});
 		});
 		vi.stubGlobal('fetch',fetchMock);
 
 		await expect(deletePrivateObject('kyc',owner,generated)).resolves.toBe(true);
 
-		expect(String(fetchMock.mock.calls[1][0])).toContain('https://kyc-delete.example.test/storage/v1/object/kyc-evidence/kyc-evidence/user_123/');
+		expect(String(fetchMock.mock.calls[1][0])).toContain('https://kyc-delete.example.test/storage/v1/object/kyc-documents/kyc-evidence/user_123/');
 	});
 
 	it('accepts a key only for its recorded owner and expected Storage area',()=>{
@@ -376,8 +442,8 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubEnv('KYC_SUPABASE_URL',projectUrl);
 		vi.stubEnv('KYC_SUPABASE_SECRET_KEY','sb_secret_kyc-key');
 		const fetchMock=vi.fn(async(input:RequestInfo|URL,_init?:RequestInit)=>{
-			if(String(input).endsWith('/storage/v1/bucket/kyc-evidence')){
-				return new Response(JSON.stringify({id:'kyc-evidence',public:false,file_size_limit:15*1024*1024}),{status:200});
+			if(String(input).endsWith('/storage/v1/bucket/kyc-documents')){
+				return new Response(JSON.stringify({id:'kyc-documents',public:false,file_size_limit:15*1024*1024}),{status:200});
 			}
 			return new Response('{}',{status:200});
 		});

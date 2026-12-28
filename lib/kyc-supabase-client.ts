@@ -2,15 +2,16 @@ import 'server-only';
 import {getServerConfiguration} from './config/env';
 import {supabaseApiKeyHeaders} from './supabase-api-key-headers';
 
-export const kycEvidenceBucket = 'kyc-evidence';
+export const kycEvidenceBucket = 'kyc-documents';
+export type KycStorageBucket='kyc-documents'|'kyc-selfies'|'proof-of-address';
 
 export type KycSupabaseClient = {
   url: string;
-  bucket: typeof kycEvidenceBucket;
+  bucket: KycStorageBucket;
   request(path: string, init?: RequestInit): Promise<Response>;
 };
 
-export function createKycSupabaseClient(): KycSupabaseClient {
+export function createKycSupabaseClient(bucket:KycStorageBucket=kycEvidenceBucket): KycSupabaseClient {
   const serverConfiguration = getServerConfiguration();
   const config = serverConfiguration.kycStorage;
   if (!config.url || !config.serviceRoleKey) {
@@ -37,7 +38,7 @@ export function createKycSupabaseClient(): KycSupabaseClient {
   const authorizationKey=config.storageAuthorizationKey;
   return {
     url: config.url,
-    bucket: config.bucket,
+    bucket,
     async request(path, init = {}) {
       const headers = supabaseApiKeyHeaders(serviceRoleKey, init.headers);
       headers.set('Authorization',`Bearer ${authorizationKey}`);

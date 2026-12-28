@@ -33,7 +33,12 @@ vi.mock('@/lib/db',()=>({db:{
 	kycDocument:{findMany:mocks.documentFindMany},
 	kycVerificationArchive:{findMany:mocks.archiveFindMany},
 }}));
-vi.mock('@/lib/private-storage',()=>({deletePrivateObject:mocks.deletePrivateObject}));
+vi.mock('@/lib/private-storage',()=>({
+	deletePrivateObject:mocks.deletePrivateObject,
+	kycStorageAreaForDocument:(storageKey:string)=>storageKey.startsWith('kyc-selfies/')?'kycSelfie'
+		:storageKey.startsWith('proof-of-address/')?'proofOfAddress'
+			:storageKey.startsWith('kyc-documents/')?'kycIdentity':'kyc',
+}));
 vi.mock('@/lib/config/env',()=>({getServerConfiguration:()=>({auth:{secret:'retention-test-key-with-more-than-32-bytes'}})}));
 
 import {isKycEvidencePurgeEligible,processKycRetentionBatch,pseudonymizeKycReference} from '@/lib/kyc-retention';

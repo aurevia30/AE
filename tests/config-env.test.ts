@@ -189,11 +189,11 @@ describe('canonical environment configuration',()=>{
       url:'https://kyc-project.example.test',
       serviceRoleKey:legacyServiceRoleJwt,
       storageAuthorizationKey:legacyServiceRoleJwt,
-      bucket:'kyc-evidence',
+      bucket:'kyc-documents',
       configured:true,
       missingConfiguration:[],
     });
-    expect(summary.kycStorage).toEqual({configured:true,bucket:'kyc-evidence',missingConfiguration:[]});
+    expect(summary.kycStorage).toEqual({configured:true,bucket:'kyc-documents',missingConfiguration:[]});
     expect(JSON.stringify(summary)).not.toContain(legacyServiceRoleJwt);
     expect(JSON.stringify(getPublicConfiguration({
       KYC_SUPABASE_URL:'https://kyc-project.example.test',
@@ -202,7 +202,7 @@ describe('canonical environment configuration',()=>{
 
     expect(configurationSummary(getServerConfiguration({})).kycStorage).toEqual({
       configured:false,
-      bucket:'kyc-evidence',
+      bucket:'kyc-documents',
       missingConfiguration:['KYC_SUPABASE_URL','KYC_SUPABASE_SECRET_KEY must be an sb_secret key or KYC_SUPABASE_SERVICE_ROLE_KEY must be a legacy service_role JWT'],
     });
   });

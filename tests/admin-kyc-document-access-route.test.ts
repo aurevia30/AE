@@ -5,6 +5,7 @@ const mocks=vi.hoisted(()=>({
 	documentFindUnique:vi.fn(),
 	auditCreate:vi.fn(),
 	createPrivateSignedUrl:vi.fn(),
+	kycStorageAreaForDocument:vi.fn(()=> 'kyc'),
 	createEncryptedPrivateFileResponse:vi.fn(),
 }));
 
@@ -15,6 +16,7 @@ vi.mock('@/lib/db',()=>({db:{
 }}));
 vi.mock('@/lib/private-storage',()=>({
 	createPrivateSignedUrl:mocks.createPrivateSignedUrl,
+	kycStorageAreaForDocument:mocks.kycStorageAreaForDocument,
 	deletePrivateObject:vi.fn(),
 	PrivateStorageError:class PrivateStorageError extends Error{status=503},
 }));

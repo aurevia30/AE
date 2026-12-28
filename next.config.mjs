@@ -14,7 +14,10 @@ const allowLocalE2eProvider=isolatedE2e&&process.env.AUREVIA_E2E_ALLOW_HTTP_PROV
 const remotePatterns=[];
 if(supabaseUrl){
 	const storageUrl=new URL(supabaseUrl);
-	remotePatterns.push({protocol:storageUrl.protocol.slice(0,-1),hostname:storageUrl.hostname,port:storageUrl.port,pathname:'/storage/v1/object/sign/client-stories/**'});
+	remotePatterns.push(
+		{protocol:storageUrl.protocol.slice(0,-1),hostname:storageUrl.hostname,port:storageUrl.port,pathname:'/storage/v1/object/sign/admin-documents/**'},
+		{protocol:storageUrl.protocol.slice(0,-1),hostname:storageUrl.hostname,port:storageUrl.port,pathname:'/storage/v1/object/sign/client-stories/**'},
+	);
 }
 const nextConfig={
 	reactStrictMode:true,

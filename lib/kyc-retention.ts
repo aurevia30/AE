@@ -2,7 +2,7 @@ import {createHmac} from 'node:crypto';
 import {KycVerificationStatus,Prisma} from '@prisma/client';
 import {getServerConfiguration} from '@/lib/config/env';
 import {db} from '@/lib/db';
-import {deletePrivateObject} from '@/lib/private-storage';
+import {deletePrivateObject,kycStorageAreaForDocument} from '@/lib/private-storage';
 
 const evidenceRetentionMs=90*24*60*60*1000;
 const metadataRetentionYears=7;
@@ -102,7 +102,7 @@ async function archivePurgedEvidence(cases:ClaimedCase[],deletedDocumentIds:stri
 		if(currentCases.length!==cases.length)throw new Error('KYC_RETENTION_CLAIM_LOST');
 		const documents=await tx.kycDocument.findMany({
 			where:{verificationId:{in:ids},kind:{in:retainedEvidenceKinds}},
-			select:{id:true,verificationId:true,userId:true,storageKey:true},
+			select:{id:true,verificationId:true,userId:true,kind:true,storageKey:true},
 		});
 		const expectedDocuments=deletedDocumentIds.flat();
 		if(documents.length!==expectedDocuments.length||documents.some(document=>
@@ -273,7 +273,7 @@ export async function processKycRetentionBatch(limit=10,now=new Date()){
 				for(const document of documents){
 					if(document.verificationId!==item.id||document.userId!==item.userId)throw new Error('KYC_RETENTION_DOCUMENT_OWNER_MISMATCH');
 					await refreshEvidenceClaim(item);
-					if(!await deletePrivateObject('kyc',document.userId,document.storageKey))throw new Error('PRIVATE_STORAGE_CLEANUP_FAILED');
+					if(!await deletePrivateObject(kycStorageAreaForDocument(document.storageKey),document.userId,document.storageKey))throw new Error('PRIVATE_STORAGE_CLEANUP_FAILED');
 					deletedIds.push(document.id);
 				}
 				deletedDocumentIds.push(deletedIds);

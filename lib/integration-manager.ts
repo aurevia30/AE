@@ -3,7 +3,7 @@ import {getServerConfiguration} from '@/lib/config/env';
 import {getMarketAsset,isExternalMarketDataSource} from '@/lib/live-market';
 import {getAdditionalMarketProviderKeys,getMarketQuoteWithFallback} from '@/lib/market-data-service';
 import {getMarketProviderReadiness} from '@/lib/market-data/provider-manager';
-import {getPrivateStorageBucketNames,privateStorageProviderErrorCode} from '@/lib/private-storage';
+import {getKycStorageBucketNames,getPrivateStorageBucketNames,privateStorageProviderErrorCode} from '@/lib/private-storage';
 import {createKycSupabaseClient} from '@/lib/kyc-supabase-client';
 import {isPushSubscriptionEncryptionAvailable} from '@/lib/push-notifications';
 import {isTotpEncryptionAvailable} from '@/lib/security';
@@ -89,8 +89,8 @@ async function checkSupabaseAuth(){
 
 async function checkSupabaseStorage(){
 	const config=getServerConfiguration().supabase;
-	if(!config.url)return item('supabase_storage','Supabase Storage','NOT_CONFIGURED','SUPABASE_URL or NEXT_PUBLIC_SUPABASE_URL is missing.','Private KYC and receipt file storage');
-	if(config.serviceKeyType==='invalid')return item('supabase_storage','Supabase Storage','CONFIGURATION_REQUIRED','Set SUPABASE_SECRET_KEY to an sb_secret key or SUPABASE_SERVICE_ROLE_KEY to a legacy service_role JWT.','Private KYC, receipts, and user-uploaded file storage');
+	if(!config.url)return item('supabase_storage','Supabase Storage','NOT_CONFIGURED','SUPABASE_URL or NEXT_PUBLIC_SUPABASE_URL is missing.','Private avatars, deposit evidence, support, tax, and story media');
+	if(config.serviceKeyType==='invalid')return item('supabase_storage','Supabase Storage','CONFIGURATION_REQUIRED','Set SUPABASE_SECRET_KEY to an sb_secret key or SUPABASE_SERVICE_ROLE_KEY to a legacy service_role JWT.','Private avatars, deposit evidence, support, tax, and story media');
 	try{
 		const buckets=getPrivateStorageBucketNames();
 		const checks=await Promise.all(buckets.map(async bucket=>{
@@ -121,7 +121,7 @@ async function checkSupabaseStorage(){
 		}));
 		const failure=checks.find(check=>check.status!=='CONNECTED');
 		if(failure)return item('supabase_storage','Supabase Storage',failure.status,failure.detail,'Private KYC, receipts, and user-uploaded file storage');
-		return item('supabase_storage','Supabase Storage','CONNECTED','All required application buckets exist and are private.','Private KYC, receipts, and user-uploaded file storage');
+		return item('supabase_storage','Supabase Storage','CONNECTED','All required application buckets exist and are private.','Private avatars, deposit evidence, support, tax, and story media');
 	}catch{return item('supabase_storage','Supabase Storage','DISCONNECTED','Storage endpoint could not be reached.','Private KYC, receipts, and user-uploaded file storage');}
 }
 
@@ -257,14 +257,16 @@ async function checkAureviaKyc(){
 		return item('aurevia_kyc','Aurevia Verify',status,`${missing.join(' and ')} must be configured for private evidence storage.`,feature,false);
 	}
 	try{
-		const client=createKycSupabaseClient();
-		const endpoint=new URL(`/storage/v1/bucket/${encodeURIComponent(serverConfig.kycStorage.bucket)}`,serverConfig.kycStorage.url);
-		if(endpoint.protocol!=='https:')return item('aurevia_kyc','Aurevia Verify','CONFIGURATION_REQUIRED','KYC evidence storage must use HTTPS.',feature,false);
-		const response=await client.request(`bucket/${encodeURIComponent(serverConfig.kycStorage.bucket)}`,{method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8_000)});
-		if(response.status===404)return item('aurevia_kyc','Aurevia Verify','CONFIGURATION_REQUIRED','Create the kyc-evidence Storage bucket in the configured KYC Supabase project and keep it private.',feature,false);
-		if(!response.ok)return item('aurevia_kyc','Aurevia Verify',response.status===401?'INVALID_CREDENTIALS':response.status===429?'RATE_LIMITED':response.status>=500?'PROVIDER_ERROR':response.status===403?'CONFIGURATION_REQUIRED':'DISCONNECTED',`KYC evidence storage returned HTTP ${response.status}.`,feature,false);
-		const bucket=await response.json() as {id?:unknown;public?:unknown};
-		if(bucket.id!==serverConfig.kycStorage.bucket||bucket.public!==false)return item('aurevia_kyc','Aurevia Verify','CONFIGURATION_REQUIRED','The kyc-evidence bucket must exist and be private before identity evidence can be stored.',feature,false);
+		for(const bucketName of getKycStorageBucketNames()){
+			const client=createKycSupabaseClient(bucketName);
+			const endpoint=new URL(`/storage/v1/bucket/${encodeURIComponent(bucketName)}`,serverConfig.kycStorage.url);
+			if(endpoint.protocol!=='https:')return item('aurevia_kyc','Aurevia Verify','CONFIGURATION_REQUIRED','KYC evidence storage must use HTTPS.',feature,false);
+			const response=await client.request(`bucket/${encodeURIComponent(bucketName)}`,{method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8_000)});
+			if(response.status===404)return item('aurevia_kyc','Aurevia Verify','CONFIGURATION_REQUIRED',`Create the ${bucketName} Storage bucket in the configured KYC Supabase project and keep it private.`,feature,false);
+			if(!response.ok)return item('aurevia_kyc','Aurevia Verify',response.status===401?'INVALID_CREDENTIALS':response.status===429?'RATE_LIMITED':response.status>=500?'PROVIDER_ERROR':response.status===403?'CONFIGURATION_REQUIRED':'DISCONNECTED',`KYC evidence storage returned HTTP ${response.status}.`,feature,false);
+			const bucket=await response.json() as {id?:unknown;public?:unknown};
+			if(bucket.id!==bucketName||bucket.public!==false)return item('aurevia_kyc','Aurevia Verify','CONFIGURATION_REQUIRED',`The ${bucketName} bucket must exist and be private before identity evidence can be stored.`,feature,false);
+		}
 		return item('aurevia_kyc','Aurevia Verify','CONNECTED','First-party KYC encryption and private evidence storage are configured. Identity decisions remain subject to administrator review; automated liveness and face matching are not enabled.',feature,false);
 	}catch(error){
 		const networkCode=getNetworkErrorCode(error);

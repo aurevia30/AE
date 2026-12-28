@@ -35,7 +35,7 @@ export type ServerConfiguration = {
     serviceRoleKey: string;
     storageAuthorizationKey: string;
     serviceKeyType:'secret'|'legacy-service-role-jwt'|'invalid';
-    bucket: 'kyc-evidence';
+    bucket: 'kyc-documents';
     configured: boolean;
     missingConfiguration: string[];
   };
@@ -395,7 +395,7 @@ export function getServerConfiguration(source: EnvironmentSource = process.env):
       serviceRoleKey: kycStorageServiceKey,
       storageAuthorizationKey:effectiveKycStorageAuthorizationKey,
       serviceKeyType:kycStorageServiceKeyType,
-      bucket: 'kyc-evidence',
+      bucket: 'kyc-documents',
       configured: Boolean(kycSupabaseUrl && kycStorageServiceKey && effectiveKycStorageAuthorizationKey),
       missingConfiguration: [
         ...(!kycSupabaseUrl ? ['KYC_SUPABASE_URL'] : []),

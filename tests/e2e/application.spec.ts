@@ -3640,6 +3640,17 @@ test('administrator email sign-in persists through refresh and logout removes ad
 	await expect(page).toHaveURL(/\/login/);
 });
 
+test('administrator overview is visible before scrolling when scroll reveals are delayed',async({page})=>{
+	await page.emulateMedia({reducedMotion:'no-preference'});
+	await loginAs(page,fixture('ADMIN_EMAIL'),fixture('ADMIN_PASSWORD'));
+	await page.addInitScript(()=>{IntersectionObserver.prototype.observe=()=>{}});
+	await page.goto('/admin#overview');
+
+	await expect(page.getByRole('heading',{name:'Admin Dashboard',exact:true})).toBeInViewport();
+	await expect(page.getByText('Registered users',{exact:true})).toBeInViewport();
+	expect(await page.evaluate(()=>window.scrollY)).toBe(0);
+});
+
 test('account navigation exposes learning, news, activity, conversion, and Aurevia AI',async({page})=>{
 	await loginAs(page,fixture('USER_EMAIL'),fixture('USER_PASSWORD'));
 	await dismissInstallPrompt(page);

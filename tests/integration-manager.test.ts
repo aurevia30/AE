@@ -209,7 +209,7 @@ describe('retired Akedly integration',()=>{
 
 				expect(result.status).toBe('CONNECTED');
 				expect(result.detail).toContain('All required application buckets exist and are private');
-				expect(fetcher).toHaveBeenCalledTimes(7);
+				expect(fetcher).toHaveBeenCalledTimes(4);
 				expect(JSON.stringify(result)).not.toContain(serviceRoleJwt);
 			});
 
@@ -218,7 +218,7 @@ describe('retired Akedly integration',()=>{
 				vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 				const fetcher=vi.fn(async(input:RequestInfo|URL,_init?:RequestInit)=>{
 					const url=String(input);
-					if(url.endsWith('/bucket/client-stories'))return new Response('{}',{status:404});
+					if(url.endsWith('/bucket/admin-documents'))return new Response('{}',{status:404});
 					const bucket=decodeURIComponent(url.split('/').at(-1)||'');
 					return new Response(JSON.stringify({id:bucket,public:false}),{status:200});
 				});
@@ -227,7 +227,7 @@ describe('retired Akedly integration',()=>{
 				const result=await checkIntegration('supabase_storage');
 
 				expect(result.status).toBe('CONFIGURATION_REQUIRED');
-				expect(result.detail).toContain('"client-stories" is missing');
+				expect(result.detail).toContain('"admin-documents" is missing');
 				expect(fetcher.mock.calls.every(([,init])=>!init?.method||init.method==='GET')).toBe(true);
 			});
 
@@ -236,7 +236,7 @@ describe('retired Akedly integration',()=>{
 				vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 				const fetcher=vi.fn(async(input:RequestInfo|URL,_init?:RequestInit)=>{
 					const url=String(input);
-					if(url.endsWith('/bucket/client-stories'))return new Response(JSON.stringify({statusCode:'404',error:'Not Found',message:'Bucket not found',code:'NoSuchBucket'}),{status:400});
+					if(url.endsWith('/bucket/admin-documents'))return new Response(JSON.stringify({statusCode:'404',error:'Not Found',message:'Bucket not found',code:'NoSuchBucket'}),{status:400});
 					const bucket=decodeURIComponent(url.split('/').at(-1)||'');
 					return new Response(JSON.stringify({id:bucket,public:false}),{status:200});
 				});
@@ -245,7 +245,7 @@ describe('retired Akedly integration',()=>{
 				const result=await checkIntegration('supabase_storage');
 
 				expect(result.status).toBe('CONFIGURATION_REQUIRED');
-				expect(result.detail).toContain('"client-stories" is missing');
+				expect(result.detail).toContain('"admin-documents" is missing');
 				expect(fetcher.mock.calls.every(([,init])=>!init?.method||init.method==='GET')).toBe(true);
 			});
 
@@ -254,14 +254,14 @@ describe('retired Akedly integration',()=>{
 				vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 				const fetcher=vi.fn(async(input:RequestInfo|URL)=>{
 					const bucket=decodeURIComponent(String(input).split('/').at(-1)||'');
-					return new Response(JSON.stringify({id:bucket,public:bucket==='client-stories'}),{status:200});
+					return new Response(JSON.stringify({id:bucket,public:bucket==='admin-documents'}),{status:200});
 				});
 				vi.stubGlobal('fetch',fetcher);
 
 				const result=await checkIntegration('supabase_storage');
 
 				expect(result.status).toBe('CONFIGURATION_REQUIRED');
-				expect(result.detail).toContain('"client-stories" must exist and remain private');
+				expect(result.detail).toContain('"admin-documents" must exist and remain private');
 			});
 
 			it('checks private Storage with a server-only secret key and no legacy JWT',async()=>{
@@ -298,7 +298,7 @@ describe('retired Akedly integration',()=>{
 			vi.stubEnv('KYC_SUPABASE_SECRET_KEY','sb_secret_kyc-key');
 			vi.stubEnv('KYC_SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 
-			const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({id:'kyc-evidence',public:false}),{status:200}));
+			const fetcher=vi.fn().mockImplementation((input:RequestInfo|URL)=>new Response(JSON.stringify({id:String(input).split('/').at(-1),public:false}),{status:200}));
 			vi.stubGlobal('fetch',fetcher);
 			const result=await checkIntegration('aurevia_kyc');
 
@@ -320,13 +320,13 @@ describe('retired Akedly integration',()=>{
 			vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL','https://same-project.supabase.co');
 			vi.stubEnv('KYC_SUPABASE_URL','https://same-project.supabase.co');
 			vi.stubEnv('KYC_SUPABASE_SECRET_KEY','sb_secret_kyc-key');
-			const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({id:'kyc-evidence',public:false,file_size_limit:15*1024*1024}),{status:200}));
+			const fetcher=vi.fn().mockImplementation((input:RequestInfo|URL)=>new Response(JSON.stringify({id:String(input).split('/').at(-1),public:false,file_size_limit:15*1024*1024}),{status:200}));
 			vi.stubGlobal('fetch',fetcher);
 
 			const result=await checkIntegration('aurevia_kyc');
 
 			expect(result.status).toBe('CONNECTED');
-			expect(fetcher).toHaveBeenCalledOnce();
+			expect(fetcher).toHaveBeenCalledTimes(3);
 			const headers=new Headers(fetcher.mock.calls[0][1]?.headers);
 			expect(headers.get('apikey')).toBe('sb_secret_kyc-key');
 			expect(headers.get('authorization')).toBe(`Bearer ${serviceRoleJwt}`);
