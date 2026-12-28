@@ -9,7 +9,7 @@ type AreaConfiguration={bucket:string;maxBytes:number;maxBytesByMime?:Readonly<R
 
 const areas:Record<PrivateStorageArea,AreaConfiguration>={
 	kyc:{bucket:'kyc-documents',maxBytes:15*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'kyc'},
-	avatar:{bucket:'profile-avatars',maxBytes:5*1024*1024,mimeTypes:['image/jpeg','image/png','image/webp'],legacyPrefix:'avatars'},
+	avatar:{bucket:'avatars',maxBytes:5*1024*1024,mimeTypes:['image/jpeg','image/png','image/webp'],legacyPrefix:'avatars'},
 	receipt:{bucket:'wallet-receipts',maxBytes:10*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'receipts'},
 	support:{bucket:'support-attachments',maxBytes:10*1024*1024,mimeTypes:['application/pdf','image/jpeg','image/png','image/webp','application/octet-stream'],legacyPrefix:'support'},
 	clientStory:{bucket:'client-stories',maxBytes:5*1024*1024,mimeTypes:['image/jpeg','image/png','image/webp'],legacyPrefix:'client-stories'},

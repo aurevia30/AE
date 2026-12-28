@@ -20,7 +20,7 @@ beforeEach(()=>{
 describe('private Storage ownership and upload validation',()=>{
 	it('lists every application bucket that must remain private',()=>{
 		expect(getPrivateStorageBucketNames()).toEqual(expect.arrayContaining([
-			'kyc-documents','profile-avatars','wallet-receipts','support-attachments',
+			'kyc-documents','avatars','wallet-receipts','support-attachments',
 			'client-stories','stories','tax-documents',
 		]));
 	});
@@ -97,7 +97,7 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubEnv('SUPABASE_URL','https://secret-key-storage.example.test');
 		vi.stubEnv('SUPABASE_SECRET_KEY','sb_secret_storage-key');
 		vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
-		const fetchMock=vi.fn(async(_input:RequestInfo|URL,_init?:RequestInit)=>new Response(JSON.stringify({id:'profile-avatars',public:false}),{status:200}));
+		const fetchMock=vi.fn(async(_input:RequestInfo|URL,_init?:RequestInit)=>new Response(JSON.stringify({id:'avatars',public:false}),{status:200}));
 		vi.stubGlobal('fetch',fetchMock);
 		const avatarKey=createPrivateObjectKey('avatar',owner,'image/webp');
 
@@ -112,7 +112,7 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL','https://secret-key-storage-fallback.example.test/');
 		vi.stubEnv('SUPABASE_SECRET_KEY','sb_secret_storage-key');
 		const fetchMock=vi.fn(async(input:RequestInfo|URL,_init?:RequestInit)=>{
-			if(String(input).endsWith('/storage/v1/bucket/profile-avatars'))return new Response(JSON.stringify({id:'profile-avatars',public:false}),{status:200});
+			if(String(input).endsWith('/storage/v1/bucket/avatars'))return new Response(JSON.stringify({id:'avatars',public:false}),{status:200});
 			return new Response('{}',{status:200});
 		});
 		vi.stubGlobal('fetch',fetchMock);
@@ -133,7 +133,7 @@ describe('private Storage ownership and upload validation',()=>{
 		vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
 		const fetchMock=vi.fn(async(input:RequestInfo|URL)=>{
 			const url=String(input);
-			if(url.endsWith('/storage/v1/bucket/profile-avatars')){
+			if(url.endsWith('/storage/v1/bucket/avatars')){
 				return new Response(JSON.stringify({message:'Bucket not found'}),{status:404});
 			}
 			return new Response('{}',{status:200});
@@ -157,7 +157,7 @@ describe('private Storage ownership and upload validation',()=>{
 		await expect(uploadPrivateObject('avatar',owner,avatarKey,Buffer.from('webp'),'image/webp'))
 			.rejects.toMatchObject({
 				status:503,
-				message:expect.stringContaining('Required private storage bucket "profile-avatars" is missing'),
+				message:expect.stringContaining('Required private storage bucket "avatars" is missing'),
 			});
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
@@ -165,7 +165,7 @@ describe('private Storage ownership and upload validation',()=>{
 	it('never changes an existing public bucket to private',async()=>{
 		vi.stubEnv('SUPABASE_URL','https://public-avatar-storage.example.test');
 		vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY',serviceRoleJwt);
-		const fetchMock=vi.fn(async()=>new Response(JSON.stringify({id:'profile-avatars',public:true}),{status:200}));
+		const fetchMock=vi.fn(async()=>new Response(JSON.stringify({id:'avatars',public:true}),{status:200}));
 		vi.stubGlobal('fetch',fetchMock);
 		const avatarKey=createPrivateObjectKey('avatar',owner,'image/webp');
 
