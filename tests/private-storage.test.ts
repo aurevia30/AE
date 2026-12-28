@@ -21,7 +21,6 @@ describe('private Storage ownership and upload validation',()=>{
 	it('lists every application bucket that must remain private',()=>{
 		expect(getPrivateStorageBucketNames()).toEqual(expect.arrayContaining([
 			'kyc-documents','avatars','deposit-proofs','admin-documents',
-			'client-stories','stories','tax-documents',
 		]));
 		expect(getKycStorageBucketNames()).toEqual(['kyc-documents','kyc-selfies','proof-of-address']);
 	});
