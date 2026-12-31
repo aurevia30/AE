@@ -51,11 +51,7 @@ export class TwelveDataMarketProvider{
 		});
 	}
 
-	async getQuote(asset:LiveMarketAsset):Promise<MarketQuote>{
-		const data=await this.request('quote',{
-			symbol:symbolFor(asset),
-			...(asset.exchange?{exchange:asset.exchange}:{}),
-		});
+	private normalizeQuote(asset:LiveMarketAsset,data:Record<string,unknown>):MarketQuote{
 		const price=finiteNumber(data.close);
 		const previousClose=finiteNumber(data.previous_close);
 		if(price===null||price<=0)throw new Error('Twelve Data quote has no valid price.');
@@ -69,6 +65,37 @@ export class TwelveDataMarketProvider{
 			marketStatus:isMarketOpen===true?'OPEN':isMarketOpen===false?'CLOSED':'UNKNOWN',
 			updatedAt:timestampFromQuote(data),isStale:false,sparkline:[],source:this.name,
 		};
+	}
+
+	async getQuote(asset:LiveMarketAsset):Promise<MarketQuote>{
+		const data=await this.request('quote',{
+			symbol:symbolFor(asset),
+			...(asset.exchange?{exchange:asset.exchange}:{}),
+		});
+		return this.normalizeQuote(asset,data);
+	}
+
+	/**
+	 * Fetch a group of quotes in one Twelve Data request. This avoids queuing
+	 * dozens of per-symbol requests behind the provider's request-rate limiter.
+	 * Twelve Data charges credits per symbol even when quotes are batched.
+	 */
+	async getQuotes(assets:LiveMarketAsset[]):Promise<MarketQuote[]>{
+		if(!assets.length)return [];
+		if(assets.some(asset=>asset.exchange))throw new Error('Batch quotes require assets without per-symbol exchange overrides.');
+		const symbols=assets.map(symbolFor);
+		const response=await this.request('quote',{symbol:symbols.join(',')});
+		const payload=response.data&&typeof response.data==='object'&&!Array.isArray(response.data)
+			?response.data as Record<string,unknown>:response;
+		const normalize=(value:string)=>value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+		return assets.flatMap(asset=>{
+			const requested=symbolFor(asset);
+			const key=Object.keys(payload).find(candidate=>normalize(candidate)===normalize(requested)||normalize(candidate)===normalize(asset.id)||normalize(candidate)===normalize(asset.ticker));
+			const row=key?payload[key]:assets.length===1&&'close'in payload?payload:undefined;
+			if(!row||typeof row!=='object'||Array.isArray(row))return [];
+			try{return [this.normalizeQuote(asset,row as Record<string,unknown>)]}
+			catch{return []}
+		});
 	}
 
 	async getHistory(asset:LiveMarketAsset,from:string,to:string,interval:string):Promise<MarketCandle[]>{
