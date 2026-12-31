@@ -31,6 +31,24 @@ describe('market-data provider adapters',()=>{
 		expect(String(fetcher.mock.calls[0][0])).not.toContain('twelve-test-secret');
 	});
 
+	it('normalizes batched Twelve Data quotes and preserves per-symbol identity',async()=>{
+		const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({data:{
+			AAPL:{close:'192.5',previous_close:'190',change:'2.5',percent_change:'1.3158',timestamp:Math.floor(Date.now()/1000)},
+			MSFT:{close:'420',previous_close:'415',change:'5',percent_change:'1.2048',timestamp:Math.floor(Date.now()/1000)},
+		}}),{status:200}));
+		const provider=new TwelveDataMarketProvider({apiKey:'twelve-batch-test-key',fetcher});
+		const assets=[
+			{id:'AAPL',ticker:'AAPL',name:'Apple Inc.',type:'STOCK' as const,currency:'USD'},
+			{id:'MSFT',ticker:'MSFT',name:'Microsoft Corporation',type:'STOCK' as const,currency:'USD'},
+		];
+		const quotes=await provider.getQuotes(assets);
+		expect(quotes).toHaveLength(2);
+		expect(quotes.map(quote=>quote.asset.id)).toEqual(['AAPL','MSFT']);
+		expect(quotes.map(quote=>quote.price)).toEqual([192.5,420]);
+		expect(fetcher).toHaveBeenCalledOnce();
+		expect(String(fetcher.mock.calls[0][0])).toContain('symbol=AAPL%2CMSFT');
+	});
+
 	it('supports Twelve Data crypto quotes, symbol search, technical indicators, and market state',async()=>{
 		const fetcher=vi.fn()
 			.mockResolvedValueOnce(new Response(JSON.stringify({
