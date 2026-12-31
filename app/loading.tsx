@@ -19,5 +19,5 @@ export default function Loading(){
 		<p>Your account and legal protections remain in place. Try loading the page again.</p>
 		<button type="button" onClick={()=>router.refresh()}>Try again</button>
 	</main>;
-	return <AureviaLoading label="Loading Aurevia Exchange" detail="Opening your page"/>;
+	return <AureviaLoading/>;
 }
