@@ -1,7 +1,7 @@
 import {NextResponse} from 'next/server';
 import {MARKET_ASSETS,getMarketAsset,getMarketAssetForTradingSymbol,MarketDataError,isExternalMarketDataSource} from '@/lib/live-market';
 import {getServerConfiguration} from '@/lib/config/env';
-import {getAdditionalMarketProviderKeys,getMarketQuoteWithFallback} from '@/lib/market-data-service';
+import {getAdditionalMarketProviderKeys,getMarketQuotesWithFallback} from '@/lib/market-data-service';
 
 export const dynamic='force-dynamic';
 export const revalidate=0;
@@ -16,14 +16,7 @@ export async function GET(request:Request){
   if(!assets.length)return NextResponse.json({quotes:[],source:'Unavailable',marketDataStatus:'UNAVAILABLE'},{headers:{'Cache-Control':'public, s-maxage=5, stale-while-revalidate=10'}});
   const config=getServerConfiguration();
   const providers=getAdditionalMarketProviderKeys(config.marketData);
-  const quotes=await Promise.all(assets.map(async asset=>{
-    try{
-      const quote=await getMarketQuoteWithFallback(asset,providers);
-      return isExternalMarketDataSource(quote.source)
-        ?quote
-        :{asset,error:'External market quote unavailable.'};
-    }catch(error){return {asset,error:error instanceof MarketDataError?error.message:'External market quote unavailable.'}}
-  }));
+  const quotes=await getMarketQuotesWithFallback(assets,providers);
   const sources=[...new Set(quotes.flatMap(quote=>'source'in quote?[quote.source]:[]))];
   const providerQuoteCount=quotes.filter(quote=>'source'in quote&&isExternalMarketDataSource(quote.source)&&quote.isStale===false).length;
   const availableQuoteCount=quotes.filter(quote=>'source'in quote).length;
