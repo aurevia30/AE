@@ -216,7 +216,7 @@ export default function StartupShell({children}:{children:ReactNode}){
 		<div className="scene-depth" aria-hidden="true"/>
 		<div className="scene-content"><div inert={showIntro} aria-hidden={showIntro}>{children}</div>
 			{showPageTransition&&<div className="page-transition-loader">
-				<AureviaLoading variant="inline" label="Loading the next page"/>
+				<AureviaLoading variant="inline"/>
 			</div>}
 			{pathname==='/'&&<AureviaStartup isVisible={showIntro} isExiting={isIntroExiting} onSkip={finishIntro} onReplay={replayIntro}/>}
 		</div>
