@@ -4,6 +4,7 @@ import {getConfiguredMarketHistory,getConfiguredMarketIndicator,getConfiguredMar
 import type {TwelveDataIndicator} from '@/lib/providers/twelve-data-market-data';
 import {getFreeMarketQuote} from '@/lib/free-market-quotes';
 import {normalizeChartCandles} from '@/lib/chart-candles';
+import {TwelveDataMarketProvider} from '@/lib/providers/twelve-data-market-data';
 
 const maximumFreshQuoteAgeMs=30_000;
 const configuredQuoteBudgetMs=1_500;
@@ -88,6 +89,48 @@ async function quoteFromFreeProviders(asset:LiveMarketAsset,providers:MarketProv
 		};
 	}
 	return null;
+}
+
+/**
+ * Fetch a market screen's quotes in a single Twelve Data request where possible.
+ * Missing symbols are handled individually so partial provider coverage stays explicit.
+ */
+export async function getMarketQuotesWithFallback(assets:LiveMarketAsset[],providers:MarketProviderKeys){
+	if(!assets.length)return [];
+	const results=new Map<string,MarketQuote>();
+	const canBatch=Boolean(providers.twelveDataApiKey)&&
+		(process.env.NODE_ENV!=='production'||providers.productionLicenseConfirmed);
+	const batchable=canBatch?assets.filter(asset=>!asset.exchange&&asset.type!=='INDEX'&&
+		(asset.type==='STOCK'||asset.type==='FOREX'||asset.type==='CRYPTO')&&
+		Boolean(resolveTwelveDataSymbol(asset))):[];
+	if(batchable.length){
+		try{
+			const provider=new TwelveDataMarketProvider({apiKey:providers.twelveDataApiKey,baseUrl:providers.twelveDataBaseUrl});
+			const quotes=await withinBudget(provider.getQuotes(batchable),configuredQuoteBudgetMs);
+			if(quotes.completed)for(const quote of quotes.value){
+				const age=Date.now()-Date.parse(quote.updatedAt);
+				if(isExternalMarketDataSource(quote.source)&&Number.isFinite(age)&&age>=-5_000){
+					results.set(quote.asset.id,{...quote,isStale:quote.isStale||age>maximumFreshQuoteAgeMs});
+				}
+			}
+		}catch(error){
+			console.warn('[market-data] Batched Twelve Data quotes failed; resolving missing symbols individually.',{
+				errorType:error instanceof Error?error.name:'UnknownError',
+			});
+		}
+	}
+	return Promise.all(assets.map(async asset=>{
+		const quote=results.get(asset.id);
+		if(quote)return quote;
+		try{return await getMarketQuoteWithFallback(asset,providers,{maxWaitMs:configuredQuoteBudgetMs+freeDataBudgetMs})}
+		catch(error){return {asset,error:error instanceof Error?error.message:'External market quote unavailable.'} as const}
+	}));
+}
+
+function resolveTwelveDataSymbol(asset:LiveMarketAsset){
+	return asset.type==='STOCK'?asset.ticker:
+		asset.type==='FOREX'?asset.ticker.toUpperCase().replace(/=X$/,'').replace(/^([A-Z]{3})([A-Z]{3})$/,'$1/$2'):
+		asset.type==='CRYPTO'?asset.ticker.replace('-','/'):'';
 }
 
 export async function getMarketQuoteWithFallback(asset:LiveMarketAsset,providers:MarketProviderKeys,options:QuoteLookupOptions={}){

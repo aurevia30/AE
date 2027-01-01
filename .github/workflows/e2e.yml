@@ -1,0 +1,68 @@
+name: Aurevia full end-to-end suite
+
+on:
+  push:
+    branches:
+      - main
+      - fix/market-data-batching-and-health
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aurevia-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Full isolated Playwright E2E (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        env:
+          # This repository uses SHA-256 Git objects. Configure git init before
+          # checkout creates its local repository, otherwise fetch fails with
+          # "mismatched algorithms: client sha1; server sha256".
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: init.defaultObjectFormat
+          GIT_CONFIG_VALUE_0: sha256
+        with:
+          # Fetch the event ref itself; do not treat the event commit SHA as a
+          # remote branch name.
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.2
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --include=dev
+
+      - name: Install Chromium and system dependencies
+        run: npm run browsers:install -- --with-deps
+
+      - name: Run complete isolated end-to-end suite
+        run: npm run test:e2e:isolated
+        env:
+          CI: "true"
+          AUREVIA_E2E_BROWSER_PROJECT: chromium
+
+      - name: Upload Playwright report and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurevia-e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
