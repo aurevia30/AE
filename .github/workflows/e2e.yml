@@ -25,9 +25,16 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        env:
+          # This repository uses SHA-256 Git objects. Configure git init before
+          # checkout creates its local repository, otherwise fetch fails with
+          # "mismatched algorithms: client sha1; server sha256".
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: init.defaultObjectFormat
+          GIT_CONFIG_VALUE_0: sha256
         with:
-          # Fetch the event ref itself. The runner previously attempted to fetch
-          # the connector-created commit SHA as a remote ref and GitHub rejected it.
+          # Fetch the event ref itself; do not treat the event commit SHA as a
+          # remote branch name.
           ref: ${{ github.ref }}
           fetch-depth: 0
 
